@@ -89,8 +89,9 @@ logout/login — the plist's mtime (Dec 9 13:48:09) falls inside M0's logout
 window (13:45→13:49 per the SPIKE-RESULTS timeline), and Bartender 7 is ruled
 out (zero log activity in the preceding day). So the `Item-N` slots are the
 system's own overflow/visibility bookkeeping, persisted across logouts. The
-domain is user-owned (`-rw-------`), i.e. writable — whether the system
-*reads* third-party items' visibility from it live is what step 2 probes.
+domain is user-owned (`-rw-------`), i.e. writable — but step 2's probe
+answered the read question negatively: flipping these keys produces no
+visible change (see spike plan below).
 
 ### Spike plan (ordered) — status 2026-12-09
 
@@ -98,11 +99,16 @@ domain is user-owned (`-rw-------`), i.e. writable — whether the system
    read-only**: written by the system at logout/login (Control Center
    persisting overflow/visibility state); evidence in the corroboration note
    above.
-2. **In progress**: writability probe — `NSStatusItem Visible Item-0` 0→1 and
-   `NSStatusItem VisibleCC WiFi` 1→0, then `killall -9 cfprefsd` +
-   `killall ControlCenter`; written 2026-12-09, awaiting the human's
-   observation (agent shells lack Screen Recording, so the human's eyes are
-   the observation channel — M0 protocol). Restores queued after the report.
+2. **Done — negative** (2026-12-09): writability probe — `NSStatusItem
+   Visible Item-0` 0→1 and `NSStatusItem VisibleCC WiFi` 1→0, then
+   `killall -9 cfprefsd` + `killall ControlCenter`. Both writes stuck
+   (readback confirmed; the plist mtime was NOT touched by the ControlCenter
+   restart, so the keys are not even rewritten from live state), yet the
+   human observed **no visible change**: the WiFi icon stayed, and the
+   `Item-0` slot produced nothing. Verdict: on macOS 27.2.1 these keys are
+   **write-persistent but inert for rendering** — a record, not a control.
+   The "flip system keys to hide items" path is dead; v2 hiding must go
+   through mechanism 1 (assertion) or mechanism 2 (overflow pusher).
 3. **In progress**: prototype built — `Sources/GapbarHideLab/` (standalone
    executable: arrow + pusher, `shoveLength = narrowestDisplay/2 − 20`,
    click toggle, `kill -USR1` toggle / `-USR2` diagnostics, `GAPBAR_FORCE_LEN`
