@@ -32,8 +32,29 @@ if [ -z "$SPARKLE_FW" ]; then
     exit 1
 fi
 cp -R "$SPARKLE_FW" "$APP/Contents/Frameworks/"
+
+# Signing identity: prefer a Developer ID Application from the keychain when
+# one exists — that is the configuration the notarized release uses. A
+# hardened-runtime process refuses to load an embedded non-platform library
+# whose signature context differs from its own: an ad-hoc dev bundle with
+# Sparkle embedded failed at launch with dyld "mapping process and mapped
+# file (non-platform) have different Team IDs" (crash report
+# Gapbar-2026-12-09-204533.ips). Without a certificate, fall back to ad-hoc
+# WITHOUT the runtime flag, which skips that check for local dev runs.
+if [ -z "${SIGN_IDENTITY:-}" ]; then
+    SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
+        | grep -m1 -o '"Developer ID Application: [^"]*"' | tr -d '"')" || true
+fi
+if [ -n "$SIGN_IDENTITY" ]; then
+    SIGN_OPTS="--options runtime"
+else
+    SIGN_IDENTITY="-"
+    SIGN_OPTS=""
+fi
+
 # Innermost first: frameworks get signed before the bundle that contains them.
-codesign --force --sign "${SIGN_IDENTITY:--}" --options runtime "$APP/Contents/Frameworks/Sparkle.framework"
+# shellcheck disable=SC2086  # SIGN_OPTS is a fixed literal or empty
+codesign --force --sign "$SIGN_IDENTITY" $SIGN_OPTS "$APP/Contents/Frameworks/Sparkle.framework"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -87,6 +108,7 @@ PLIST
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION:-0.1.0}" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUNDLE_VERSION:-1}" "$APP/Contents/Info.plist"
 
-codesign --force --sign "${SIGN_IDENTITY:--}" --options runtime "$APP"
+# shellcheck disable=SC2086  # SIGN_OPTS is a fixed literal or empty
+codesign --force --sign "$SIGN_IDENTITY" $SIGN_OPTS "$APP"
 codesign --verify --verbose "$APP"
 echo "built: $APP"
