@@ -20,7 +20,7 @@ Recording permissions are required** — the app only writes user-writable prefe
 | `docs/RESEARCH.md` | Mechanism history and macOS 26/27 findings the design bends around |
 | `docs/PLAN.md` | Snapshot of the approved implementation plan (milestones M0–M3) |
 | `docs/shots/` | Measurement evidence: column profiles (A–H), dyld-cache forensics (menu bar screenshots removed from the repo for privacy) |
-| `tools/` | M0 measurement scripts: `gaptest.swift` (test status item), `colprofile.swift` (gap profiler), forensic helpers |
+| `tools/` | M0 measurement scripts: `gaptest.swift` (test status item), `colprofile.swift` (gap profiler), forensic helpers; `probe-menu-bar-client-core.swift` (M3/v2 read-only framework introspection) |
 | `Sources/GapbarCore/` | All mechanism logic, no UI: value model, capability table, `defaults`-keys backend, apply/reconcile/relaunch (built + tested, M1) |
 | `Sources/GapbarCLI/` | `gapbar read / set / reset / doctor` — the diagnostics artifact for bug reports |
 | `Tests/GapbarCoreTests/` | swift-testing suite (20 tests / 7 suites; `swift test`) — value model, capability table, scratch-domain prefs round-trips, reconciliation state machine, apply + relaunch paths |

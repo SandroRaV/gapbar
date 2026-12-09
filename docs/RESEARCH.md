@@ -109,14 +109,21 @@ visible change (see spike plan below).
    **write-persistent but inert for rendering** — a record, not a control.
    The "flip system keys to hide items" path is dead; v2 hiding must go
    through mechanism 1 (assertion) or mechanism 2 (overflow pusher).
-3. **In progress**: prototype built — `Sources/GapbarHideLab/` (standalone
-   executable: arrow + pusher, `shoveLength = narrowestDisplay/2 − 20`,
-   click toggle, `kill -USR1` toggle / `-USR2` diagnostics, `GAPBAR_FORCE_LEN`
-   override), gated by `HidingCapability` in GapbarCore (macOS 26+, arm64;
-   `assessmentMode` refuses on every OS until step 4's prototype lands).
-   Build + 22 tests green; awaiting on-device verification (user's eyes).
-4. **Done** (API extraction; the scratch assertion prototype is still to
-   build): shape extracted from Stash + MenuBarHider, below.
+3. **Done — verified on-device** (2026-12-09, macOS 27.2.1): prototype
+   `Sources/GapbarHideLab/` (arrow + pusher, `shoveLength =
+   narrowestDisplay/2 − 20`, click toggle, USR1/USR2 debug hooks,
+   `GAPBAR_FORCE_LEN` override), gated by `HidingCapability` (macOS 26+,
+   arm64). Human clicked the arrow: items to the pusher's left disappeared
+   and returned — the public-API overflow mechanism works on this build,
+   with no permissions. Lab log evidence: 1710 pt display → shoveLength
+   835, four clean state transitions recorded.
+4. **Done (extraction + live build probe)**: shape extracted from Stash +
+   MenuBarHider (below), then confirmed live on this build by
+   `tools/probe-menu-bar-client-core.swift` (read-only dlopen +
+   introspection): both frameworks load from the shared cache, and the
+   assessment API exists with exactly the extracted shape. The live
+   experiment (create an assertion → does the bar collapse?) still needs a
+   coordinated human-eyes run before anything ships.
 
 ### CleanMenuBar mechanics (step 3 reference, source read 2026-12-09)
 
@@ -171,5 +178,21 @@ From Stash (brentc22/stash) and MenuBarHider (happy666End/MenuBarHider):
   bundle IDs; items without a bundle ID and apps outside /Applications are
   ignored; hover-reapply every 0.5 s works around assertion drops; graceful
   "Hiding unavailable on this macOS build" fallback.
+
+Build-probe corroboration (2026-12-09, `tools/probe-menu-bar-client-core.swift`,
+macOS 27.2.1): the extracted shape matches the live build exactly —
+`MBAssessmentModeAssertion`: `init` / `activate:completion:` /
+`activateWithCompletionHandler:` / `activateWithConfiguration:completionHandler:`
+/ `invalidate`; `MBAssessmentModeConfiguration`:
+`initWithAllowedSystemItems:allowedBundleIdentifiers:` /
+`initWithUnrestrictedMenuBarItems` + properties `allowedSystemItems` /
+`allowedBundleIdentifiers`. The class listing also surfaces a **second
+system**: `VisibilityRestrictionAssertion` / `VisibilityRestrictionMonitorSession`
+(MenuBarClientCore) — which is what Bartender 7's M0 log signature
+(`didActivate`/`didInvalidateVisibilityRestriction`) was driving, i.e.
+per-item visibility restrictions, distinct from the whole-bar assessment-mode
+allow-list. Also present: `MBMenuBarItemManager`, `MBEditModeAssertion`
+(⌘-drag reordering?), `MBUserSessionTransitionAssertion`, Control Center
+item / AV module / system banner assertions.
 
 Per-display spacing is **not** feasible with the keys mechanism — do not promise it.
