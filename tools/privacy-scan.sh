@@ -57,7 +57,7 @@ check_line() {
   [[ "$file" =~ $SELF_RE ]] && return 0
   [[ "$file" =~ $IMAGE_RE ]] && return 0  # binaries: guarded by path checks
   for i in "${!PATTERNS[@]}"; do
-    if printf '%s\n' "$text" | grep -qE "${PATTERNS[$i]}"; then
+    if printf '%s\n' "$text" | grep -qE -e "${PATTERNS[$i]}"; then
       report "$file" "${LABELS[$i]}"
       return 0
     fi
@@ -76,7 +76,7 @@ case "$MODE" in
   worktree)
     local_i=0
     for _ in "${PATTERNS[@]}"; do
-      hits=$(git grep -nIE "${PATTERNS[$local_i]}" -- . 2>/dev/null \
+      hits=$(git grep -nIE -e "${PATTERNS[$local_i]}" -- . 2>/dev/null \
              | grep -vE '^tools/(privacy-scan\.sh|hooks/pre-push):' || true)
       while IFS= read -r h; do
         [ -n "$h" ] && report "${h%%:*}" "${LABELS[$local_i]}"
