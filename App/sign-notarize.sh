@@ -52,7 +52,7 @@ else
         echo "       If the cert exists (security find-certificate -c \"Developer ID\") but is not" >&2
         echo "       listed here, Apple's intermediate CA is missing on this machine — install it:" >&2
         echo "       curl -fsSL -o /tmp/DeveloperIDG2CA.cer https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer" >&2
-        echo "       security import /tmp/DeveloperIDG2CA.cer -k $HOME/Library/Keychains/login.keychain-db" >&2
+        echo '       security import /tmp/DeveloperIDG2CA.cer -k "$HOME/Library/Keychains/login.keychain-db"' >&2
         exit 1
     fi
     echo "== signing with: $SIGN_IDENTITY =="

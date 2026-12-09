@@ -13,7 +13,9 @@
 import AppKit
 import Foundation
 
-let REPO = "/path/to/gapbar"
+// Derived from this file's own compile-time path (tools/ → repo root) — no
+// hardcoded maintainer paths in public source.
+let REPO = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().path
 let RESOURCES = "\(REPO)/App/Resources"
 
 // MARK: - Drawing

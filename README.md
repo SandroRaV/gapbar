@@ -36,7 +36,7 @@ Recording permissions are required** — the app only writes user-writable prefe
 cd /path/to/gapbar
 
 # Build, run the test suite, and query the live system read-only.
-# The scratch path keeps build artifacts out of the Nextcloud-synced folder.
+# The scratch path keeps build artifacts out of the synced folder.
 swift build --scratch-path /tmp/gapbar-scratch
 swift test --scratch-path /tmp/gapbar-scratch
 swift run --scratch-path /tmp/gapbar-scratch gapbar doctor
@@ -89,9 +89,10 @@ The mirror remote (`github`) is **public**; the home GitLab is private. A
 versioned `pre-push` hook (`tools/hooks/pre-push`) runs `tools/privacy-scan.sh`
 over every push to a github.com remote and **blocks** it when it finds:
 credential/token shapes, private key blocks, internal infra naming (home GitLab
-host, runner names), the second test machine's hostname, or new screenshot /
+host, runner names), the second test machine's hostname, new screenshot /
 binary files under `docs/` (menu bar captures show the maintainer's running
-apps). Activate once per clone:
+apps), or personal absolute paths (home-directory / sync-folder layout —
+public docs use `/path/to/gapbar` placeholders instead). Activate once per clone:
 
 ```bash
 bash /path/to/gapbar/tools/install-hooks.sh
@@ -104,9 +105,8 @@ bash /path/to/gapbar/tools/privacy-scan.sh worktree
 ```
 
 Deliberate, logged override: `GAPBAR_PUSH_ALLOW_PRIVATE=1 git push github main`.
-The scanner and hook self-exempt (they carry the pattern literals); personal
-absolute paths are intentionally not blocked — rationale in the header of
-`tools/privacy-scan.sh`.
+The scanner and hook self-exempt (they carry the pattern literals); rationale
+for every pattern in the header of `tools/privacy-scan.sh`.
 
 ## Reproducing the M0 measurements
 

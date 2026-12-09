@@ -16,11 +16,13 @@
 #
 # Blocklist rationale (2026-12-09 privacy audit, issue #6): credential shapes,
 # private key blocks, internal infra naming (home GitLab host, runner names),
-# the second test machine's hostname, and new screenshot/binaries under docs/
-# (menu bar captures show the maintainer's running apps). Absolute personal
-# paths are deliberately NOT blocked: the maintainer's conventions and the
-# public LICENSE already disclose them, and blocking them would fight the
-# project's own doc style.
+# the second test machine's hostname, new screenshot/binaries under docs/
+# (menu bar captures show the maintainer's running apps), and personal
+# absolute paths. Personal paths were added 2026-12-09 after the maintainer
+# asked to remove them from the public mirror: home-directory and sync-folder
+# paths disclose the maintainer's machine layout. Public docs and scripts use
+# `/path/to/gapbar` placeholders instead; the one code occurrence
+# (tools/make-brand-assets.swift) derives its repo root from #filePath.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -35,12 +37,14 @@ PATTERNS=(
   '(glpat-|ghp_|github_pat_|sk-|xox[baprs]-)[A-Za-z0-9_-]{12,}|AKIA[0-9A-Z]{16}'
   'git01\.ravana\.me|runner01[.A-Za-z0-9-]*'
   '(^|[^[:alnum:]_])elena([^[:alnum:]_]|$)'
+  'Nextclouds|/Users/[A-Za-z0-9_.-]+'
 )
 LABELS=(
   'private key material'
   'credential or token shape'
   'internal infra naming (home GitLab host / runner name)'
   'second test machine hostname'
+  'personal absolute path (home dir / sync-folder layout)'
 )
 IMAGE_RE='^docs/.*\.(png|jpe?g|tiff?|gif|webp|bmp)$'
 SELF_RE='^(tools/privacy-scan\.sh|tools/hooks/pre-push)$'

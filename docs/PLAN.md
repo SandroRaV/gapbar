@@ -1,5 +1,5 @@
-> Snapshot of the approved implementation plan (Claude Code plan file
-> `/path/to/plan-file`), copied 2026-12-09 after M0
+> Snapshot of the approved implementation plan (the maintainer's Claude Code
+> plan file), copied 2026-12-09 after M0
 > completed. M0 is done — see [SPIKE-RESULTS.md](SPIKE-RESULTS.md) for the verdict that
 > fills in the plan's macOS 27 capability entries; current work state lives in the
 > project's GitLab issues, not in this document.
@@ -16,7 +16,7 @@ The user relied on Bartender to tighten the gaps between macOS menu bar icons; B
 - Target: **macOS 26.0+** (Tahoe + 27) via a capability table
 - License: **MIT**; Name: **Gapbar** (verify GitHub org / Homebrew cask availability during M1)
 - Apple Developer Program: yes → Developer ID signing + notarization + Sparkle
-- Repo location: `/path/to/gapbar` — **inside Nextcloud** so the user can work on it from different hosts locally (see sync caveats below)
+- Repo location: a sync-backed folder so the maintainer can work on it from different hosts locally (see sync caveats below)
 
 ## Verified research findings (Dec 2026 — facts the design bends around)
 
@@ -40,7 +40,7 @@ The user relied on Bartender to tighten the gaps between macOS menu bar icons; B
 ### Repo layout (hybrid Swift package + Xcode app)
 
 ```
-/path/to/gapbar/
+gapbar/
 ├── Package.swift                     # tools 6.0, platforms [.macOS(.v26)]
 ├── Sources/
 │   ├── GapbarCore/                   # ALL mechanism logic; no UI; unit-testable
@@ -62,10 +62,10 @@ The user relied on Bartender to tighten the gaps between macOS menu bar icons; B
 └── .github/workflows/ci.yml          # PR: swift build/test/lint; Release (M2+): archive→notarytool→stapler→Sparkle appcast
 ```
 
-### Nextcloud sync caveats (multi-host development)
+### Multi-host sync caveats
 
-- Git owns history; Nextcloud owns file transport between hosts. **Never build on two hosts simultaneously** — wait for sync to settle before `xcodebuild`/`swift build` on another machine.
-- Keep build artifacts out of the sync set: Xcode DerivedData already lives outside the repo (`~/Library/Developer/…`); for SPM/CLI builds use a scratch path outside the folder (or `.gitignore` + Nextcloud-exclude `.build/`, `build/`, `*.xcresult`, `*.xcarchive`).
+- Git owns history; the sync service owns file transport between hosts. **Never build on two hosts simultaneously** — wait for sync to settle before `xcodebuild`/`swift build` on another machine.
+- Keep build artifacts out of the sync set: Xcode DerivedData already lives outside the repo (`~/Library/Developer/…`); for SPM/CLI builds use a scratch path outside the folder (or `.gitignore` + sync-exclude `.build/`, `build/`, `*.xcresult`, `*.xcarchive`).
 - `App/Gapbar.xcodeproj/project.pbxproj` is the conflict-prone file if both hosts edit the Xcode project — resolve conflicts by picking one side; prefer doing project-file surgery on a single host.
 - Sparkle's EdDSA private key and notarization credentials stay in CI secrets / keychain — never in the synced repo.
 
