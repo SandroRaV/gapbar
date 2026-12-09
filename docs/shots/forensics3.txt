@@ -1,0 +1,3 @@
+== grepping ALL arm64e cache files for the two keys (ASCII) ==
+HIT: dyld_shared_cache_arm64e.03 spacing=1 padding=1 (NSStatusItem total=13)
+SCAN_DONE (only HIT lines shown; no HIT lines = keys absent from entire cache)

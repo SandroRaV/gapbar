@@ -1,0 +1,11 @@
+== MenuBarClient frameworks ==
+(eval):1: no matches found: /System/Library/PrivateFrameworks/MenuBarClient.framework/Versions/*/MacOS/MenuBarClient
+--- MenuBarClient: 
+(eval):1: no matches found: /System/Library/PrivateFrameworks/MenuBarClientCore.framework/Versions/*/MacOS/MenuBarClientCore
+--- MenuBarClientCore: 
+
+== dyld shared cache: NSStatusItemSpacing present? ==
+0
+== NSStatusItemSelectionPadding present? ==
+0
+DONE
