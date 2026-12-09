@@ -15,13 +15,34 @@
 // safe) or log out.
 //
 // Run: swift /path/to/gapbar/tools/probe-assessment-mode.swift <mode>
+// Prefer tools/make-probe-app.sh (compiled bundle — the interpreted run
+// crashed in a BoardServices XPC reply block after activate returned).
 import Foundation
 import Darwin
 import ObjectiveC
+import AppKit
 
 // Unbuffered: a crash inside the framework must not swallow the progress prints.
 setbuf(stdout, nil)
 setbuf(stderr, nil)
+
+// The observation channel: a floating countdown banner (the runner is not
+// staring at a terminal) plus a timestamped log that reconstructs the run
+// afterwards, crash or not.
+let logPath = "/tmp/gapbar-assessment.log"
+func log(_ msg: String) {
+    let line = "[\(Date().ISO8601Format())] \(msg)\n"
+    print(line, terminator: "")
+    if let data = line.data(using: .utf8) {
+        if let fh = FileHandle(forWritingAtPath: logPath) {
+            fh.seekToEndOfFile()
+            fh.write(data)
+            fh.closeFile()
+        } else {
+            try? data.write(to: URL(fileURLWithPath: logPath))
+        }
+    }
+}
 
 let mode = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "inspect"
 let holdSeconds = (CommandLine.arguments.count > 2 ? Double(CommandLine.arguments[2]) : nil) ?? 8.0
@@ -57,6 +78,35 @@ guard mode == "activate" else {
 
 // MARK: - activate
 
+// Floating countdown banner: makes the observation window unmissable and
+// self-scheduling — the runner only has to be at the machine when the banner
+// says "watch now", not glued to the terminal.
+let banner = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 110),
+                      styleMask: [.titled, .closable], backing: .buffered, defer: false)
+banner.title = "Gapbar assessment-mode probe"
+banner.level = .floating
+banner.isReleasedWhenClosed = false
+let bannerLabel = NSTextField(labelWithString: "Activating…")
+bannerLabel.frame = NSRect(x: 20, y: 28, width: 440, height: 64)
+bannerLabel.font = .boldSystemFont(ofSize: 17)
+bannerLabel.alignment = .center
+bannerLabel.maximumNumberOfLines = 2
+banner.contentView?.addSubview(bannerLabel)
+banner.center()
+banner.orderFront(nil)
+NSApp.activate(ignoringOtherApps: true)
+
+let deadline = Date().addingTimeInterval(holdSeconds)
+Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { tick in
+    let remaining = deadline.timeIntervalSinceNow
+    if remaining > 0 {
+        bannerLabel.stringValue = "WATCH THE MENU BAR — status icons should be GONE\n(\(Int(remaining.rounded(.up))) s left)"
+    } else {
+        tick.invalidate()
+        bannerLabel.stringValue = "Hold over — the bar should be back."
+    }
+}
+
 // Empty allow-list: no system items, no third-party bundle IDs.
 // `inspect` proved both properties are NSArray (T@"NSArray",N,R) — the
 // system-items "bitmask" is an array of item identifiers, not a UInt64.
@@ -79,7 +129,7 @@ guard let config = initAllowed(configAlloced, initSel, NSArray(), NSArray()) els
     print("configuration init returned nil")
     exit(1)
 }
-print("configuration created (allowedSystemItems=0, allowedBundleIdentifiers=[])")
+log("configuration created (allowedSystemItems=0, allowedBundleIdentifiers=[])")
 
 print("allocating + creating assertion …")
 guard let assertionAlloced = (assertionCls as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() else {
@@ -90,7 +140,7 @@ guard let assertion = (assertionAlloced as AnyObject).perform(NSSelectorFromStri
     print("assertion init failed")
     exit(1)
 }
-print("assertion created")
+log("assertion created")
 
 // Keep a global reference so signal handlers can invalidate.
 nonisolated(unsafe) var globalAssertion: AnyObject? = assertion
@@ -98,7 +148,7 @@ nonisolated(unsafe) var globalAssertion: AnyObject? = assertion
 func cleanupAndExit(_ reason: String) -> Never {
     _ = globalAssertion?.perform(NSSelectorFromString("invalidate"))
     globalAssertion = nil
-    print("assertion invalidated (\(reason)) — bar should be restored")
+    log("assertion invalidated (\(reason)) — bar should be restored")
     exit(0)
 }
 
@@ -109,9 +159,9 @@ guard let actImp = class_getMethodImplementation(assertionCls, actSel) else {
     cleanupAndExit("activate selector missing")
 }
 let activate = unsafeBitCast(actImp, to: ActivateFn.self)
-print("calling activateWithConfiguration:completionHandler: (handler=nil) …")
+log("calling activateWithConfiguration:completionHandler: (handler=nil) …")
 activate(assertion, actSel, config, nil)
-print("activate returned — ASSERTION ACTIVATED, bar should be collapsing (hold \(holdSeconds)s)")
+log("activate returned — ASSERTION ACTIVATED; hold \(holdSeconds)s, banner counting down")
 
 signal(SIGINT, SIG_IGN)
 signal(SIGTERM, SIG_IGN)
