@@ -1,0 +1,254 @@
+import AppKit
+import SwiftUI
+import GapbarCore
+
+/// Menu bar agent: NSStatusItem dropdown wired to GapbarCore.
+///
+/// Nothing here ever relaunches another app or logs the user out automatically —
+/// M0's verdict makes both apply methods user-mediated; the app writes the keys
+/// and tells the user how to re-space (guidance from the capability table).
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var statusItem: NSStatusItem?
+    private var settingsWindow: NSWindow?
+    private var driftTimer: Timer?
+
+    let backend = BackendSelector.backend()
+    let desiredStore = UserDefaultsDesiredStore()
+    lazy var coordinator = ApplyCoordinator(backend: backend, desiredStore: desiredStore)
+
+    // MARK: - Launch
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard crashLoopGuardPassed() else { return }
+
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if let button = item.button {
+            button.image = NSImage(systemSymbolName: "arrow.left.and.right", accessibilityDescription: "Gapbar")
+            button.imagePosition = .imageLeading
+        }
+        statusItem = item
+        rebuildMenu()
+        startDriftPolling()
+
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(systemDidWake),
+            name: NSWorkspace.didWakeNotification,
+            object: nil
+        )
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    // MARK: - Status item + menu
+
+    private var desired: SpacingValues? { desiredStore.load() }
+
+    private func rebuildMenu() {
+        let menu = NSMenu()
+        let capability = backend.capability
+
+        // Header: what Gapbar wants, or first-run state.
+        let header = NSMenuItem()
+        header.isEnabled = false
+        if let desired {
+            header.title = "Gapbar — desired \(desired.spacing) / \(desired.padding)"
+        } else {
+            header.title = "Gapbar — first run: pick a preset or open Settings"
+        }
+        menu.addItem(header)
+
+        if case .externallyChanged = lastDrift {
+            let warn = NSMenuItem(title: "⚠ Spacing changed externally — re-apply?", action: #selector(reapplyDesired), keyEquivalent: "")
+            warn.target = self
+            menu.addItem(warn)
+            menu.addItem(.separator())
+        }
+
+        guard capability.supported else {
+            let note = NSMenuItem()
+            note.isEnabled = false
+            note.title = capability.note ?? "Not supported on this OS yet"
+            menu.addItem(note)
+            menu.addItem(.separator())
+            menu.addItem(makeItem("Settings…", #selector(openSettings)))
+            menu.addItem(.separator())
+            menu.addItem(makeItem("Quit Gapbar", #selector(quit)))
+            statusItem?.menu = menu
+            return
+        }
+
+        for preset in [("Apple Default (16 / 16)", SpacingValues.appleDefault),
+                       ("Compact (8 / 8)", .compact),
+                       ("Tight (4 / 4)", .tight)] {
+            let entry = NSMenuItem(title: preset.0, action: #selector(applyPreset(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = preset.1
+            if desired == preset.1 { entry.state = .on }
+            menu.addItem(entry)
+        }
+        menu.addItem(.separator())
+        menu.addItem(makeItem("Settings…", #selector(openSettings)))
+        menu.addItem(makeItem("Reset to Apple Defaults", #selector(resetToDefaults)))
+        menu.addItem(.separator())
+        menu.addItem(makeItem("Quit Gapbar", #selector(quit)))
+        statusItem?.menu = menu
+
+        // Title shows the spacing in force: desired if applied, else the
+        // rendered value (absent keys render as Apple's default 16, M0).
+        if let button = statusItem?.button {
+            let rendered = (try? backend.read())?.effectiveSpacing ?? SpacingValues.appleDefaultSpacing
+            button.title = " \(desired?.spacing ?? rendered) pt"
+        }
+    }
+
+    private func makeItem(_ title: String, _ selector: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: selector, keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    // MARK: - Actions
+
+    @objc private func applyPreset(_ sender: NSMenuItem) {
+        guard let values = sender.representedObject as? SpacingValues else { return }
+        applyAndReport(values)
+    }
+
+    @objc private func reapplyDesired() {
+        guard let desired else { return }
+        applyAndReport(desired)
+    }
+
+    private func applyAndReport(_ values: SpacingValues) {
+        // Any deliberate interaction clears the crash-loop guard's memory.
+        UserDefaults.standard.removeObject(forKey: Self.launchStampsKey)
+        do {
+            let report = try coordinator.apply(values)
+            rebuildMenu()
+            switch report.result {
+            case .appliedVerified:
+                let alert = NSAlert()
+                alert.messageText = "Spacing \(values.spacing) / \(values.padding) written and verified"
+                alert.informativeText = report.guidance.joined(separator: "\n")
+                alert.runModal()
+            case .writtenUnverified(let reason):
+                presentError("Written but NOT verified: \(reason)")
+            case .failed(let reason):
+                presentError("Write failed: \(reason)")
+            }
+        } catch {
+            presentError("Apply failed: \(error)")
+        }
+    }
+
+    @objc private func resetToDefaults() {
+        UserDefaults.standard.removeObject(forKey: Self.launchStampsKey)
+        do {
+            try backend.resetToDefaults()
+            desiredStore.clear()
+            lastDrift = nil
+            rebuildMenu()
+        } catch {
+            presentError("Reset failed: \(error)")
+        }
+    }
+
+    @objc private func openSettings() {
+        if settingsWindow == nil {
+            let model = SettingsModel(
+                backend: backend, desiredStore: desiredStore, coordinator: coordinator
+            )
+            let hosting = NSHostingView(rootView: SettingsView(model: model))
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 480, height: 460),
+                styleMask: [.titled, .closable],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = "Gapbar Settings"
+            window.contentView = hosting
+            window.center()
+            window.isReleasedWhenClosed = false
+            settingsWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func quit() {
+        NSApp.terminate(nil)
+    }
+
+    private func presentError(_ message: String) {
+        let alert = NSAlert()
+        alert.messageText = "Gapbar"
+        alert.informativeText = message
+        alert.runModal()
+    }
+
+    // MARK: - Drift polling (30 s timer + sleep/wake + launch re-check)
+
+    private var lastDrift: DriftDetector.DriftStatus?
+
+    private func startDriftPolling() {
+        pollDrift() // re-check on every launch (plan requirement)
+        let timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pollDrift() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        driftTimer = timer
+    }
+
+    @objc private func systemDidWake() {
+        Task { @MainActor in self.pollDrift() }
+    }
+
+    private func pollDrift() {
+        // The check shells out to `defaults`; keep it off the main thread.
+        let backend = self.backend
+        let store = self.desiredStore
+        DispatchQueue.global(qos: .utility).async {
+            let status = DriftDetector(backend: backend, desiredStore: store).check()
+            DispatchQueue.main.async {
+                self.handleDrift(status)
+            }
+        }
+    }
+
+    private func handleDrift(_ status: DriftDetector.DriftStatus) {
+        guard status != lastDrift else { return }
+        lastDrift = status
+        rebuildMenu()
+    }
+
+    // MARK: - Crash-loop guard (safeguard from the plan)
+    //
+    // 3 launches within 60 s → auto-reset to Apple defaults + notify. The
+    // "without interaction" qualifier is approximated: any deliberate apply
+    // or reset clears the stamp memory, so a user actively using Gapbar never
+    // trips it (a dev relaunching 3× in a minute with no interaction does —
+    // acceptable for M1; refine with interaction tracking if it bites).
+
+    private static let launchStampsKey = "gapbar.launchStamps"
+
+    private func crashLoopGuardPassed() -> Bool {
+        let defaults = UserDefaults.standard
+        var stamps = (defaults.array(forKey: Self.launchStampsKey) as? [Double]) ?? []
+        let now = Date().timeIntervalSince1970
+        stamps.append(now)
+        stamps = stamps.filter { now - $0 < 60 }
+        defaults.set(stamps, forKey: Self.launchStampsKey)
+
+        guard stamps.count >= 3 else { return true }
+
+        try? backend.resetToDefaults()
+        desiredStore.clear()
+        let alert = NSAlert()
+        alert.messageText = "Gapbar detected repeated quick launches"
+        alert.informativeText = "Spacing was reset to Apple defaults (safe mode). Open Gapbar to choose your spacing again."
+        alert.runModal()
+        return false
+    }
+}

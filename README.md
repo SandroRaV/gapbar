@@ -24,7 +24,8 @@ Recording permissions are required** — the app only writes user-writable prefe
 | `Sources/GapbarCore/` | All mechanism logic, no UI: value model, capability table, `defaults`-keys backend, apply/reconcile/relaunch (built + tested, M1) |
 | `Sources/GapbarCLI/` | `gapbar read / set / reset / doctor` — the diagnostics artifact for bug reports |
 | `Tests/GapbarCoreTests/` | swift-testing suite (20 tests / 7 suites; `swift test`) — value model, capability table, scratch-domain prefs round-trips, reconciliation state machine, apply + relaunch paths |
-| `App/` | *(M1 step 3, next)* Xcode app target: LSUIElement agent, NSStatusItem dropdown, SwiftUI settings |
+| `Sources/GapbarApp/` | Menu bar agent: NSStatusItem dropdown + SwiftUI settings, drift polling, safe mode |
+| `App/make-app.sh` | Assembles `App/build/Gapbar.app` (Info.plist `LSUIElement`, ad-hoc signing) from the SPM-built executable; the Xcode app target for notarization lands in M2 |
 
 ## Build and test
 
@@ -37,6 +38,18 @@ swift build --scratch-path /tmp/gapbar-scratch
 swift test --scratch-path /tmp/gapbar-scratch
 swift run --scratch-path /tmp/gapbar-scratch gapbar doctor
 ```
+
+## Running the menu bar app
+
+```bash
+bash /path/to/gapbar/App/make-app.sh
+open /path/to/gapbar/App/build/Gapbar.app
+```
+
+Gapbar writes the keys, then tells you how to re-space: relaunch the apps
+whose icons should move, or log out (M0 verdict — restarting MenuBarAgent /
+ControlCenter / SystemUIServer does not work). Safe mode:
+`Gapbar --reset` (or `GAPBAR_SAFE_MODE=1`) removes both keys without UI.
 
 ## Reproducing the M0 measurements
 
