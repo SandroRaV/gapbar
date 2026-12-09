@@ -41,9 +41,10 @@ Updates…). No permissions beyond writing two user preference keys.
 | `tools/` | M0 measurement scripts: `gaptest.swift` (test status item), `colprofile.swift` (gap profiler), forensic helpers; `probe-menu-bar-client-core.swift` (M3/v2 read-only framework introspection) |
 | `Sources/GapbarCore/` | All mechanism logic, no UI: value model, capability table, `defaults`-keys backend, apply/reconcile/relaunch (built + tested, M1) |
 | `Sources/GapbarCLI/` | `gapbar read / set / reset / doctor` — the diagnostics artifact for bug reports |
-| `Tests/GapbarCoreTests/` | swift-testing suite (20 tests / 7 suites; `swift test`) — value model, capability table, scratch-domain prefs round-trips, reconciliation state machine, apply + relaunch paths |
-| `Sources/GapbarApp/` | Menu bar agent: NSStatusItem dropdown + SwiftUI settings, drift polling, safe mode |
-| `Sources/GapbarHideLab/` | M3/v2 spike: overflow-pusher hiding prototype (public API only), gated by `HidingCapability` (macOS 26+, arm64) — standalone executable, not bundled into Gapbar.app |
+| `Tests/GapbarCoreTests/` | swift-testing suite (25 tests / 9 suites; `swift test`) — value model, capability table, scratch-domain prefs round-trips, reconciliation state machine, apply + relaunch paths, hiding settings |
+| `Sources/GapbarApp/` | Menu bar agent: NSStatusItem dropdown + SwiftUI settings (incl. the hiding controls), drift polling, safe mode |
+| `Sources/GapbarCore/Hiding/` | Menu bar hiding (M3/v2): `HidingController` (overflow pusher, hot key, hover, auto-collapse) + `HidingSettings`, gated by `HidingCapability` (macOS 26+, arm64); off by default |
+| `Sources/GapbarHideLab/` | M3/v2 spike: the overflow-pusher prototype the production controller was ported from — kept as the reproducible measurement harness, not bundled into Gapbar.app |
 | `App/make-app.sh` | Assembles `App/build/Gapbar.app` (Info.plist `LSUIElement`, Sparkle.framework embedded, ad-hoc signing) from the SPM-built executable |
 | `App/sign-notarize.sh` | Distribution signing: Sparkle nested code first (never `--deep`), then Developer ID sign + `notarytool` + staple; `--dry-run` exercises the order ad-hoc |
 | `.gitlab-ci.yml` | Build + test on every push; tag-gated release job (build-only until signing secrets exist) |

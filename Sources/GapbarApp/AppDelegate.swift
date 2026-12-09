@@ -25,6 +25,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let desiredStore = UserDefaultsDesiredStore()
     lazy var coordinator = ApplyCoordinator(backend: backend, desiredStore: desiredStore)
 
+    /// Overflow-pusher menu bar hiding (M3/v2). Off by default; the settings
+    /// UI and the ⌃⌥⌘C hot key drive it. Gated by HidingCapability.
+    let hiding = HidingController(capability: HidingCapability.capability(for: .overflowPusher))
+
     // MARK: - Launch
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -45,6 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = item
         rebuildMenu()
         startDriftPolling()
+        // No-op unless the OS supports it AND the user enabled hiding.
+        hiding.start()
 
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
@@ -177,11 +183,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindow == nil {
             let model = SettingsModel(
                 backend: backend, desiredStore: desiredStore, coordinator: coordinator,
+                hiding: hiding,
                 checkForUpdates: { [weak self] in self?.updaterController.checkForUpdates(nil) }
             )
             let hosting = NSHostingView(rootView: SettingsView(model: model))
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 480, height: 460),
+                contentRect: NSRect(x: 0, y: 0, width: 480, height: 600),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
                 defer: false
