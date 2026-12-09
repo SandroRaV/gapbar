@@ -1,0 +1,41 @@
+# Gapbar CI — self-hosted GitLab (git.example.com).
+#
+# Runner situation (checked 2026-12-09): the project's only linked runner is
+# the instance shared runner "REDACTED" (id 10) — a shell executor on
+# Sandro's Mac, currently offline/stale with NO tags, so jobs carry no `tags:`
+# and will queue until that machine is back up. It needs Xcode's toolchain
+# (swift build/test) on the host — shell executor, no image:.
+#
+# The release job is deliberately build-only: signing + notarization need the
+# Developer ID identity and notarytool keychain profile, which are release-
+# machine secrets (issue #5). App/sign-notarize.sh slots in once they exist.
+
+stages:
+  - build
+  - test
+  - release
+
+variables:
+  # Build artifacts stay inside the project dir; on this shell executor the
+  # directory persists between jobs, so test/release reuse the build cache.
+  SCRATCH: "$CI_PROJECT_DIR/.build-scratch"
+
+build:
+  stage: build
+  script:
+    - swift build --scratch-path "$SCRATCH"
+
+test:
+  stage: test
+  script:
+    - swift test --scratch-path "$SCRATCH"
+
+release:
+  stage: release
+  rules:
+    - if: $CI_COMMIT_TAG
+  script:
+    # Build-only until signing secrets are configured (issue #5).
+    - swift build -c release --product GapbarApp --scratch-path "$SCRATCH"
+    - SCRATCH="$SCRATCH" bash App/make-app.sh
+    - codesign --verify --verbose App/build/Gapbar.app

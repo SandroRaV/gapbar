@@ -11,13 +11,27 @@ let package = Package(
         .executable(name: "gapbar", targets: ["GapbarCLI"]),
         .executable(name: "GapbarApp", targets: ["GapbarApp"]),
     ],
+    dependencies: [
+        // Sparkle 2: update framework for the app. Binary-target package
+        // (prebuilt xcframework); App/make-app.sh embeds Sparkle.framework
+        // into the bundle and adds the @rpath entry at link time.
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.1"),
+    ],
     targets: [
         .target(name: "GapbarCore"),
         .executableTarget(name: "GapbarCLI", dependencies: ["GapbarCore"]),
         // Menu bar agent. SPM executable + App/make-app.sh bundle script
         // (Info.plist with LSUIElement, ad-hoc signing) for M1; the real
         // Xcode app target for archiving/notarization lands in M2.
-        .executableTarget(name: "GapbarApp", dependencies: ["GapbarCore"]),
+        .executableTarget(
+            name: "GapbarApp",
+            dependencies: ["GapbarCore", "Sparkle"],
+            // Bundled app layout: Sparkle.framework lives in
+            // Contents/Frameworks next to the executable.
+            linkerSettings: [
+                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),
+            ]
+        ),
         .testTarget(name: "GapbarCoreTests", dependencies: ["GapbarCore"]),
     ]
 )

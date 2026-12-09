@@ -25,7 +25,9 @@ Recording permissions are required** — the app only writes user-writable prefe
 | `Sources/GapbarCLI/` | `gapbar read / set / reset / doctor` — the diagnostics artifact for bug reports |
 | `Tests/GapbarCoreTests/` | swift-testing suite (20 tests / 7 suites; `swift test`) — value model, capability table, scratch-domain prefs round-trips, reconciliation state machine, apply + relaunch paths |
 | `Sources/GapbarApp/` | Menu bar agent: NSStatusItem dropdown + SwiftUI settings, drift polling, safe mode |
-| `App/make-app.sh` | Assembles `App/build/Gapbar.app` (Info.plist `LSUIElement`, ad-hoc signing) from the SPM-built executable; the Xcode app target for notarization lands in M2 |
+| `App/make-app.sh` | Assembles `App/build/Gapbar.app` (Info.plist `LSUIElement`, Sparkle.framework embedded, ad-hoc signing) from the SPM-built executable |
+| `App/sign-notarize.sh` | Distribution signing: Sparkle nested code first (never `--deep`), then Developer ID sign + `notarytool` + staple; `--dry-run` exercises the order ad-hoc |
+| `.gitlab-ci.yml` | Build + test on every push; tag-gated release job (build-only until signing secrets exist) |
 
 ## Build and test
 

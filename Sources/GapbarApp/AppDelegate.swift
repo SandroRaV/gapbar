@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Sparkle
 import GapbarCore
 
 /// Menu bar agent: NSStatusItem dropdown wired to GapbarCore.
@@ -12,6 +13,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
     private var driftTimer: Timer?
+
+    /// Sparkle 2 entry point (SUUpdater is deprecated). Started with
+    /// automatic checks off (Info.plist `SUEnableAutomaticChecks` = false)
+    /// until the first signed release exists; the menu item only checks on
+    /// demand.
+    private lazy var updaterController = SPUStandardUpdaterController(
+        startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil
+    )
 
     let backend = BackendSelector.backend()
     let desiredStore = UserDefaultsDesiredStore()
@@ -74,6 +83,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(.separator())
             menu.addItem(makeItem("Settings…", #selector(openSettings)))
             menu.addItem(.separator())
+            menu.addItem(makeItem("Check for Updates…", #selector(checkForUpdates)))
+            menu.addItem(.separator())
             menu.addItem(makeItem("Quit Gapbar", #selector(quit)))
             statusItem?.menu = menu
             return
@@ -91,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(makeItem("Settings…", #selector(openSettings)))
         menu.addItem(makeItem("Reset to Apple Defaults", #selector(resetToDefaults)))
+        menu.addItem(makeItem("Check for Updates…", #selector(checkForUpdates)))
         menu.addItem(.separator())
         menu.addItem(makeItem("Quit Gapbar", #selector(quit)))
         statusItem?.menu = menu
@@ -175,6 +187,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func checkForUpdates() {
+        // Sparkle: feed URL and signing key are configured at release time
+        // (Info.plist SUFeedURL / SUPublicEDKey, see App/make-app.sh). Until
+        // then the menu item exists but the feed fetch will fail — expected.
+        updaterController.checkForUpdates(nil)
     }
 
     @objc private func quit() {

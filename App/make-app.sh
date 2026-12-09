@@ -5,16 +5,29 @@
 # buildable with plain `swift build` and no pbxproj to maintain.
 set -euo pipefail
 
-REPO="/path/to/gapbar"
-SCRATCH="/tmp/gapbar-scratch"
+# Repo root derived from the script's location (works locally and on CI).
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRATCH="${SCRATCH:-/tmp/gapbar-scratch}"
 APP="$REPO/App/build/Gapbar.app"
 
 swift build -c release --product GapbarApp --scratch-path "$SCRATCH"
 BIN_PATH="$(swift build -c release --product GapbarApp --scratch-path "$SCRATCH" --show-bin-path)"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN_PATH/GapbarApp" "$APP/Contents/MacOS/Gapbar"
+
+# Embed Sparkle.framework (SPM binary target unpacked into the scratch dir).
+# The executable links it via @rpath (@executable_path/../Frameworks, set in
+# Package.swift linkerSettings); the bundle must carry the framework itself.
+SPARKLE_FW="$(find "$SCRATCH" -type d -name Sparkle.framework -path "*$(uname -m)*" | head -1)"
+if [ -z "$SPARKLE_FW" ]; then
+    echo "error: Sparkle.framework not found under $SCRATCH — did the build resolve the Sparkle package?" >&2
+    exit 1
+fi
+cp -R "$SPARKLE_FW" "$APP/Contents/Frameworks/"
+# Innermost first: frameworks get signed before the bundle that contains them.
+codesign --force --sign "${SIGN_IDENTITY:--}" --options runtime "$APP/Contents/Frameworks/Sparkle.framework"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -43,10 +56,17 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <true/>
     <key>NSHumanReadableCopyright</key>
     <string>MIT — Copyright (c) 2026 Sandro Bolliger</string>
+    <!-- Sparkle: feed URL undecided (hosting is a user decision); automatic
+         checks off until the first signed release exists. SUPublicEDKey is
+         added after `generate_keys` (see issue #6). -->
+    <key>SUFeedURL</key>
+    <string>https://gapbar.ravana.me/appcast.xml</string>
+    <key>SUEnableAutomaticChecks</key>
+    <false/>
 </dict>
 </plist>
 PLIST
 
-codesign --force --sign - --options runtime "$APP"
+codesign --force --sign "${SIGN_IDENTITY:--}" --options runtime "$APP"
 codesign --verify --verbose "$APP"
 echo "built: $APP"

@@ -1,5 +1,6 @@
 # Swift / SPM
 .build/
+.build-scratch/
 Package.resolved
 
 # Xcode
