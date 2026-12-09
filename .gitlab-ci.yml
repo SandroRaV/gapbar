@@ -1,37 +1,52 @@
 # Gapbar CI — self-hosted GitLab instance.
 #
-# Runner situation (checked 2026-12-09): the project's only linked runner is
-# the instance's shared shell-executor runner on the maintainer's Mac,
-# currently offline/stale with NO tags, so jobs carry no `tags:` and will
-# queue until that machine is back up. It needs Xcode's toolchain
-# (swift build/test) on the host — shell executor, no image:.
+# Runner situation (re-checked 2026-12-09 evening): the instance's shared
+# runner is back online, but it is a LINUX DOCKER executor (no Swift
+# toolchain) — and Gapbar cannot build on Linux anyway (AppKit / Carbon /
+# SwiftUI / Sparkle). The build/test/release jobs therefore carry
+# `tags: [macos]`: until a macOS shell-executor runner with Xcode's
+# toolchain is registered on the instance, they sit pending instead of
+# failing on the Linux runner (the original design — jobs queue until the
+# Mac is available). The privacy-scan job is pure bash and runs anywhere,
+# so it executes on the Linux runner on every push.
 #
 # The release job is deliberately build-only: signing + notarization need the
 # Developer ID identity and notarytool keychain profile, which are release-
 # machine secrets (issue #5). App/sign-notarize.sh slots in once they exist.
 
 stages:
+  - check
   - build
   - test
   - release
 
 variables:
-  # Build artifacts stay inside the project dir; on this shell executor the
-  # directory persists between jobs, so test/release reuse the build cache.
+  # Build artifacts stay inside the project dir; on the macOS shell executor
+  # the directory persists between jobs, so test/release reuse the build cache.
   SCRATCH: "$CI_PROJECT_DIR/.build-scratch"
+
+# Runs on any runner (the Linux one qualifies): the public-mirror privacy
+# gate over the tracked files at the pushed commit.
+privacy-scan:
+  stage: check
+  script:
+    - bash tools/privacy-scan.sh worktree
 
 build:
   stage: build
+  tags: [macos]
   script:
     - swift build --scratch-path "$SCRATCH"
 
 test:
   stage: test
+  tags: [macos]
   script:
     - swift test --scratch-path "$SCRATCH"
 
 release:
   stage: release
+  tags: [macos]
   rules:
     - if: $CI_COMMIT_TAG
   script:
