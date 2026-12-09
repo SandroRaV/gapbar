@@ -4,7 +4,7 @@
         <title>Gapbar</title>
         <item>
             <title>0.1.2</title>
-            <pubDate>Wed, 09 Dec 2026 22:28:23 +0100</pubDate>
+            <pubDate>Wed, 09 Dec 2026 23:20:15 +0100</pubDate>
             <sparkle:version>3</sparkle:version>
             <sparkle:shortVersionString>0.1.2</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
@@ -27,7 +27,7 @@
 - **Settings window resized** (480×540, up from 480×460) so the whole form
   — including the new Startup section and the confirmation line shown after
   Apply — fits on screen without scrolling.]]></description>
-            <enclosure url="https://github.com/SandroRaV/gapbar/releases/download/v0.1.2/Gapbar-0.1.2.zip" length="1501252" type="application/octet-stream" sparkle:edSignature="3lVxMb2deh0VmPaPp7MXUd087laL4OTRLSdjO2cmaOp+VlckVGiht/l6cP8F6qaBbExKLsOU+vK7k8tojOXHDQ=="/>
+            <enclosure url="https://github.com/SandroRaV/gapbar/releases/download/v0.1.2/Gapbar-0.1.2.zip" length="1503079" type="application/octet-stream" sparkle:edSignature="UiSZ5plhs1BxJvP/HcocMi+gkpzfAOUqjbaSK2crN8y6RFu9PIo1rH5pxZlCpv0vSHEG8D/+tilRp/PVYB9KCw=="/>
         </item>
     </channel>
 </rss>
