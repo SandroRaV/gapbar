@@ -57,12 +57,14 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <true/>
     <key>NSHumanReadableCopyright</key>
     <string>MIT — Copyright (c) 2026 Sandro Bolliger</string>
-    <!-- Sparkle: feed URL undecided (hosting is a user decision); automatic
-         checks off until the first signed release exists. SUPublicEDKey from
-         `generate_keys` 2026-12-09; the private half lives in the release
-         machine's keychain, never in this repo (issue #6). -->
+    <!-- Sparkle: feed is appcast.xml on the mirror repo's main branch
+         (raw.githubusercontent — stable URL, updated per release);
+         automatic checks off until the first signed release exists.
+         SUPublicEDKey from `generate_keys` 2026-12-09; the private half
+         lives in the release machine's keychain, never in this repo
+         (issue #6). -->
     <key>SUFeedURL</key>
-    <string>https://gapbar.ravana.me/appcast.xml</string>
+    <string>https://raw.githubusercontent.com/SandroRaV/gapbar/main/appcast.xml</string>
     <key>SUEnableAutomaticChecks</key>
     <false/>
     <key>SUPublicEDKey</key>
