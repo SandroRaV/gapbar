@@ -14,10 +14,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: NSWindow?
     private var driftTimer: Timer?
 
-    /// Sparkle 2 entry point (SUUpdater is deprecated). Started with
-    /// automatic checks off (Info.plist `SUEnableAutomaticChecks` = false)
-    /// until the first signed release exists; the menu item only checks on
-    /// demand.
+    /// Sparkle 2 entry point (SUUpdater is deprecated). Automatic checks are
+    /// on (Info.plist `SUEnableAutomaticChecks` = true, since the first
+    /// signed release); the menu item and Settings button check on demand.
     private lazy var updaterController = SPUStandardUpdaterController(
         startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil
     )

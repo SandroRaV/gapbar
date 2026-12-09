@@ -65,15 +65,18 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>NSHumanReadableCopyright</key>
     <string>MIT — Copyright (c) 2026 Sandro Bolliger</string>
     <!-- Sparkle: feed is appcast.xml on the mirror repo's main branch
-         (raw.githubusercontent — stable URL, updated per release);
-         automatic checks off until the first signed release exists.
+         (raw.githubusercontent — stable URL, updated per release).
+         Automatic checks on since the first signed release (v0.1.0).
+         Caution: the 0.1.0 bundle shipped a placeholder SUFeedURL
+         (gapbar.ravana.me, never resolvable), so 0.1.0 installs cannot
+         self-update — 0.1.1 is the first build with the correct URL.
          SUPublicEDKey from `generate_keys` 2026-12-09; the private half
          lives in the release machine's keychain, never in this repo
          (issue #6). -->
     <key>SUFeedURL</key>
     <string>https://raw.githubusercontent.com/SandroRaV/gapbar/main/appcast.xml</string>
     <key>SUEnableAutomaticChecks</key>
-    <false/>
+    <true/>
     <key>SUPublicEDKey</key>
     <string>ELAyqvKP4HW25QiLjSdR8KVnFZUeAlX/TBAv9GRQhTw=</string>
 </dict>
