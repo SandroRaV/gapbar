@@ -1,10 +1,21 @@
 import SwiftUI
+import AppKit
 import GapbarCore
 
+/// One row of the relaunch picker: a running third-party app the user may
+/// quit + relaunch so its menu bar icon re-reads the spacing keys.
+struct RelaunchCandidate: Identifiable, Hashable {
+    let bundleID: String
+    let displayName: String
+    var id: String { bundleID }
+}
+
 /// Observable state for the Settings window: desired sliders, live drift
-/// status, and a diagnostics readout. Actions are small synchronous calls
-/// into GapbarCore (the `defaults` round-trip is milliseconds; acceptable on
-/// the main actor for button-driven refreshes — the 30 s poll stays off-main).
+/// status, the relaunch picker, and a diagnostics readout. Actions are small
+/// synchronous calls into GapbarCore (the `defaults` round-trip is
+/// milliseconds; acceptable on the main actor for button-driven refreshes —
+/// the 30 s poll stays off-main). The relaunch itself (which waits up to 5 s
+/// per app for a graceful exit) hops off-main via `Task.detached`.
 @Observable
 @MainActor
 final class SettingsModel {
@@ -15,16 +26,26 @@ final class SettingsModel {
     var snapshot: SpacingSnapshot?
     var lastApplyMessage: String?
 
+    // Relaunch picker state (the guidance text promises "Gapbar can relaunch
+    // third-party apps for you" — this is the UI that makes it true).
+    var relaunchSheetPresented = false
+    var relaunchRunning = false
+    var relaunchCandidates: [RelaunchCandidate] = []
+    var relaunchSelection: Set<String> = []
+
     private let backend: any SpacingBackend
     private let desiredStore: any DesiredStore
     private let coordinator: ApplyCoordinator
+    private let restarter: ProcessRestarter
     let checkForUpdates: () -> Void
 
     init(backend: any SpacingBackend, desiredStore: any DesiredStore, coordinator: ApplyCoordinator,
+         restarter: ProcessRestarter = ProcessRestarter(),
          checkForUpdates: @escaping () -> Void) {
         self.backend = backend
         self.desiredStore = desiredStore
         self.coordinator = coordinator
+        self.restarter = restarter
         self.checkForUpdates = checkForUpdates
 
         let desired = desiredStore.load()
@@ -77,6 +98,68 @@ final class SettingsModel {
         drift = DriftDetector(backend: backend, desiredStore: desiredStore).check()
         snapshot = try? backend.read()
     }
+
+    // MARK: - Relaunch picker
+
+    /// Snapshot the running third-party apps for the sheet. Gapbar excludes
+    /// itself; Gapbar cannot know which apps own status items without
+    /// Accessibility permission (deliberately none in v1), so the list is
+    /// "all third-party apps" and the user picks.
+    func openRelaunchSheet() {
+        let own = Bundle.main.bundleIdentifier
+        relaunchCandidates = restarter.thirdPartyRunningBundleIdentifiers()
+            .filter { $0 != own }
+            .map { id in
+                RelaunchCandidate(
+                    bundleID: id,
+                    displayName: NSRunningApplication.runningApplications(withBundleIdentifier: id)
+                        .first?.localizedName ?? id
+                )
+            }
+        relaunchSelection = []
+        relaunchRunning = false
+        relaunchSheetPresented = true
+    }
+
+    /// Quit + relaunch the selected apps. Runs off-main (each app gets up to
+    /// 5 s to exit gracefully); nothing is ever relaunched automatically —
+    /// the user picks, per `ApplyCoordinator`'s rule.
+    func relaunchSelected() async {
+        let ids = Array(relaunchSelection)
+        guard !ids.isEmpty, !relaunchRunning else { return }
+        let restarter = self.restarter
+        relaunchRunning = true
+        let outcomes = await Task.detached(priority: .userInitiated) {
+            restarter.relaunch(ids)
+        }.value
+        relaunchRunning = false
+        relaunchSheetPresented = false
+        lastApplyMessage = Self.relaunchMessage(for: outcomes)
+        refresh()
+    }
+
+    private static func relaunchMessage(for outcomes: [String: ProcessRestarter.RelaunchOutcome]) -> String {
+        var relaunched = 0
+        var problems: [String] = []
+        for (bundleID, outcome) in outcomes {
+            switch outcome {
+            case .relaunched:
+                relaunched += 1
+            case .notRunning:
+                problems.append("\(bundleID) quit in the meantime")
+            case .refusedSystemApp:
+                problems.append("\(bundleID) is a system app (refused)")
+            case .failed(let reason):
+                problems.append("\(bundleID): \(reason)")
+            }
+        }
+        var message = "Relaunched \(relaunched) app\(relaunched == 1 ? "" : "s") — "
+            + "their menu bar icons re-read the spacing keys at launch."
+        if !problems.isEmpty {
+            message += " Not relaunched: " + problems.joined(separator: "; ") + "."
+        }
+        return message
+    }
 }
 
 struct SettingsView: View {
@@ -107,13 +190,15 @@ struct SettingsView: View {
                     )
                 }
 
-                HStack {
-                    ForEach([("Default 16/16", SpacingValues.appleDefault),
-                             ("Compact 8/8", .compact),
-                             ("Tight 4/4", .tight)], id: \.0) { preset in
-                        Button(preset.0) { model.applyPreset(preset.1) }
+                GroupBox("Presets") {
+                    HStack {
+                        ForEach([("Default 16/16", SpacingValues.appleDefault),
+                                 ("Compact 8/8", .compact),
+                                 ("Tight 4/4", .tight)], id: \.0) { preset in
+                            Button(preset.0) { model.applyPreset(preset.1) }
+                        }
+                        Spacer()
                     }
-                    Spacer()
                 }
 
                 driftSection
@@ -128,6 +213,7 @@ struct SettingsView: View {
                     Button("Reset to Apple Defaults", role: .destructive) { model.reset() }
                     Spacer()
                     Button("Check for Updates…") { model.checkForUpdates() }
+                    Button("Relaunch apps…") { model.openRelaunchSheet() }
                     Button("Apply") { model.apply() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(!model.capability.supported)
@@ -140,6 +226,9 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(20)
+        }
+        .sheet(isPresented: $model.relaunchSheetPresented) {
+            RelaunchSheet(model: model)
         }
     }
 
@@ -230,5 +319,67 @@ struct SettingsView: View {
     private static func fmt(_ values: [PrefDomain: Int?], _ domain: PrefDomain) -> String {
         if let value = values[domain] ?? nil { return String(value) }
         return "absent"
+    }
+}
+
+/// The relaunch picker: each app's own AppKit re-reads the spacing keys at
+/// launch (M0 verdict — restarting MenuBarAgent/ControlCenter/SystemUIServer
+/// never re-spaces running items), so quitting + relaunching an app is the
+/// verified "re-space now" path. Destructive by nature: the user picks the
+/// apps, nothing is automatic.
+private struct RelaunchSheet: View {
+    @Bindable var model: SettingsModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Relaunching an app makes its menu bar icon re-read the spacing keys. Pick the running apps whose icons should move — Gapbar quits each one (gracefully) and relaunches it.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+
+            List {
+                ForEach(model.relaunchCandidates) { candidate in
+                    Toggle(isOn: isOn(candidate.bundleID)) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(candidate.displayName)
+                            Text(candidate.bundleID)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .frame(minWidth: 400, minHeight: 220)
+
+            HStack {
+                Button("Select all") { model.relaunchSelection = Set(model.relaunchCandidates.map(\.bundleID)) }
+                Button("Clear") { model.relaunchSelection = [] }
+                Spacer()
+                Button("Cancel") { model.relaunchSheetPresented = false }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(model.relaunchRunning)
+                Button {
+                    Task { await model.relaunchSelected() }
+                } label: {
+                    if model.relaunchRunning {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text("Relaunch selected")
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.relaunchSelection.isEmpty || model.relaunchRunning)
+            }
+        }
+        .padding(20)
+        .frame(width: 480)
+    }
+
+    private func isOn(_ bundleID: String) -> Binding<Bool> {
+        Binding(
+            get: { model.relaunchSelection.contains(bundleID) },
+            set: { on in
+                if on { model.relaunchSelection.insert(bundleID) } else { model.relaunchSelection.remove(bundleID) }
+            }
+        )
     }
 }
