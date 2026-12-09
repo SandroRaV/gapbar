@@ -50,10 +50,12 @@ func drawGlyph(in box: NSRect, monochrome: Bool) {
     }
 
     // The smile: the double-headed arrow sags between the items and rounds
-    // into a mouth, its ends still connecting them.
-    let p0 = NSPoint(x: leftX + s / 2, y: itemY)
-    let p2 = NSPoint(x: rightX + s / 2, y: itemY)
-    let control = NSPoint(x: (p0.x + p2.x) / 2, y: itemY - box.height * 0.45)
+    // into a mouth. Its ends stop short of the items — a clear gap, so the
+    // arrowheads point at the eyes without touching them.
+    let mouthY = itemY - box.height * 0.07
+    let p0 = NSPoint(x: leftX + s / 2, y: mouthY)
+    let p2 = NSPoint(x: rightX + s / 2, y: mouthY)
+    let control = NSPoint(x: (p0.x + p2.x) / 2, y: mouthY - box.height * 0.40)
     let smile = NSBezierPath()
     smile.move(to: p0)
     smile.curve(to: p2, controlPoint: control)
