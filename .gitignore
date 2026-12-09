@@ -14,5 +14,9 @@ xcuserdata/
 # macOS
 .DS_Store
 
+# Brand assets: intermediate iconset (Gapbar.icns + menubar*.png are committed;
+# regenerate via tools/make-brand-assets.swift)
+App/Resources/Gapbar.iconset/
+
 # Working logs (regenerate per docs/SPIKE-RESULTS.md)
 *.log

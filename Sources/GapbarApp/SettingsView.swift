@@ -18,11 +18,14 @@ final class SettingsModel {
     private let backend: any SpacingBackend
     private let desiredStore: any DesiredStore
     private let coordinator: ApplyCoordinator
+    let checkForUpdates: () -> Void
 
-    init(backend: any SpacingBackend, desiredStore: any DesiredStore, coordinator: ApplyCoordinator) {
+    init(backend: any SpacingBackend, desiredStore: any DesiredStore, coordinator: ApplyCoordinator,
+         checkForUpdates: @escaping () -> Void) {
         self.backend = backend
         self.desiredStore = desiredStore
         self.coordinator = coordinator
+        self.checkForUpdates = checkForUpdates
 
         let desired = desiredStore.load()
         self.spacing = desired?.spacing ?? SpacingValues.appleDefaultSpacing
@@ -124,6 +127,7 @@ struct SettingsView: View {
                 HStack {
                     Button("Reset to Apple Defaults", role: .destructive) { model.reset() }
                     Spacer()
+                    Button("Check for Updates…") { model.checkForUpdates() }
                     Button("Apply") { model.apply() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(!model.capability.supported)

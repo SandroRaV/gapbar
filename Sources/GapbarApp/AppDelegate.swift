@@ -33,7 +33,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
-            button.image = NSImage(systemSymbolName: "arrow.left.and.right", accessibilityDescription: "Gapbar")
+            // Branded template glyph (Resources/menubar.png); SF Symbol fallback
+            // if the bundle predates the brand assets.
+            if let glyph = NSImage(named: "menubar") {
+                glyph.isTemplate = true
+                button.image = glyph
+            } else {
+                button.image = NSImage(systemSymbolName: "arrow.left.and.right", accessibilityDescription: "Gapbar")
+            }
             button.imagePosition = .imageLeading
         }
         statusItem = item
@@ -170,7 +177,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openSettings() {
         if settingsWindow == nil {
             let model = SettingsModel(
-                backend: backend, desiredStore: desiredStore, coordinator: coordinator
+                backend: backend, desiredStore: desiredStore, coordinator: coordinator,
+                checkForUpdates: { [weak self] in self?.updaterController.checkForUpdates(nil) }
             )
             let hosting = NSHostingView(rootView: SettingsView(model: model))
             let window = NSWindow(
