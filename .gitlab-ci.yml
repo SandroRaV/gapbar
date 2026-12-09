@@ -1,56 +1,22 @@
 # Gapbar CI — self-hosted GitLab instance.
 #
-# Runner situation (re-checked 2026-12-09 evening): the instance's shared
-# runner is back online, but it is a LINUX DOCKER executor (no Swift
-# toolchain) — and Gapbar cannot build on Linux anyway (AppKit / Carbon /
-# SwiftUI / Sparkle). The build/test/release jobs therefore carry
-# `tags: [macos]`: until a macOS shell-executor runner with Xcode's
-# toolchain is registered on the instance, they sit pending instead of
-# failing on the Linux runner (the original design — jobs queue until the
-# Mac is available). The privacy-scan job is pure bash and runs anywhere,
-# so it executes on the Linux runner on every push.
+# The instance has a Linux docker runner only, and there will never be a
+# macOS runner (maintainer decision, 2026-12-09). Gapbar cannot build on
+# Linux anyway (AppKit / Carbon / SwiftUI / Sparkle), so the former
+# build/test/release jobs — which sat pending forever on a `tags: [macos]`
+# that would never be claimed — are gone. Builds, signing, notarization and
+# releases happen on the maintainer's Mac (App/make-app.sh,
+# App/sign-notarize.sh, App/make-appcast.sh); if CI builds are ever wanted,
+# the public GitHub mirror's Actions runners are the place, not this instance.
 #
-# The release job is deliberately build-only: signing + notarization need the
-# Developer ID identity and notarytool keychain profile, which are release-
-# machine secrets (issue #5). App/sign-notarize.sh slots in once they exist.
+# What remains is the privacy gate: a pure-bash scan over the tracked files
+# at the pushed commit. It runs on the Linux runner on every push and
+# mirrors the local pre-push hook (tools/privacy-scan.sh + tools/hooks).
 
 stages:
   - check
-  - build
-  - test
-  - release
 
-variables:
-  # Build artifacts stay inside the project dir; on the macOS shell executor
-  # the directory persists between jobs, so test/release reuse the build cache.
-  SCRATCH: "$CI_PROJECT_DIR/.build-scratch"
-
-# Runs on any runner (the Linux one qualifies): the public-mirror privacy
-# gate over the tracked files at the pushed commit.
 privacy-scan:
   stage: check
   script:
     - bash tools/privacy-scan.sh worktree
-
-build:
-  stage: build
-  tags: [macos]
-  script:
-    - swift build --scratch-path "$SCRATCH"
-
-test:
-  stage: test
-  tags: [macos]
-  script:
-    - swift test --scratch-path "$SCRATCH"
-
-release:
-  stage: release
-  tags: [macos]
-  rules:
-    - if: $CI_COMMIT_TAG
-  script:
-    # Build-only until signing secrets are configured (issue #5).
-    - swift build -c release --product GapbarApp --scratch-path "$SCRATCH"
-    - SCRATCH="$SCRATCH" bash App/make-app.sh
-    - codesign --verify --verbose App/build/Gapbar.app
