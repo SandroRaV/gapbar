@@ -69,7 +69,15 @@ git add appcast.xml && git commit -m "appcast v0.1.0" && git push github main
 ```
 
 Then bump `sha256` in `Casks/gapbar.rb` of the [homebrew-gapbar tap](https://github.com/SandroRaV/homebrew-gapbar).
-Users install with `brew tap SandroRaV/gapbar && brew install --cask gapbar`.
+Users install with:
+
+```bash
+brew tap SandroRaV/gapbar
+brew trust SandroRaV/gapbar    # Homebrew's tap-trust gate: third-party casks
+                               # execute Ruby at install time, so the tap must
+                               # be trusted once before it loads
+brew install --cask gapbar
+```
 
 ## Reproducing the M0 measurements
 
