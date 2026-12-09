@@ -1,0 +1,28 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Gapbar</title>
+        <item>
+            <title>0.1.0</title>
+            <pubDate>Wed, 09 Dec 2026 18:50:42 +0100</pubDate>
+            <sparkle:version>1</sparkle:version>
+            <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[First public release.
+
+- Adjust the gaps between menu bar icons (`NSStatusItemSpacing` /
+  `NSStatusItemSelectionPadding`) from a menu bar agent and a SwiftUI
+  settings window; presets plus free sliders.
+- Drift detection: warns when the keys change behind your back (another
+  spacing tool, an OS update, manual `defaults` writes) and offers to
+  re-apply.
+- Safe mode: `Gapbar --reset` restores Apple defaults without UI.
+- No permissions required — Gapbar writes two user-writable preference
+  keys and nothing else.
+- Sparkle update checks are wired but automatic checks are off in this
+  release; use "Check for Updates…" in the Gapbar menu.]]></description>
+            <enclosure url="https://github.com/SandroRaV/gapbar/releases/download/v0.1.0/Gapbar-0.1.0.zip" length="1225217" type="application/octet-stream" sparkle:edSignature="qxkZrK8g0ijLG9HdrEXn3/coZBu8HutZYEvfQ3v+CQml2ET3MEHI5dhJLOsT9uT5J/ZnCskPIRCmXz6PKvhuDQ=="/>
+        </item>
+    </channel>
+</rss>
