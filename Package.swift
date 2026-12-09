@@ -10,6 +10,7 @@ let package = Package(
         .library(name: "GapbarCore", targets: ["GapbarCore"]),
         .executable(name: "gapbar", targets: ["GapbarCLI"]),
         .executable(name: "GapbarApp", targets: ["GapbarApp"]),
+        .executable(name: "GapbarHideLab", targets: ["GapbarHideLab"]),
     ],
     dependencies: [
         // Sparkle 2: update framework for the app. Binary-target package
@@ -32,6 +33,10 @@ let package = Package(
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),
             ]
         ),
+        // M3/v2 spike: overflow-pusher hiding prototype (public API only),
+        // gated by GapbarCore's HidingCapability (macOS 26+, arm64). Standalone
+        // executable — not bundled into Gapbar.app until the spike validates.
+        .executableTarget(name: "GapbarHideLab", dependencies: ["GapbarCore"]),
         .testTarget(name: "GapbarCoreTests", dependencies: ["GapbarCore"]),
     ]
 )

@@ -83,19 +83,87 @@ per-item keys (`NSStatusItem Visible <Item>`, `NSStatusItem VisibleCC <name>`,
 `NSStatusItem Preferred Position <name>`); the Bartender 7 binary references
 `com.apple.controlcenter-*` module keys plus `__hasControlCenterAccess` and
 `GoldenGateControlCenterPendingWrites` — i.e. it goes through Control Center
-module access for system items. Who writes `NSStatusItem Visible Item-0..3 = 0`
-on the dev machine is unresolved (Bartender 7 was not running when observed).
+module access for system items. **Writer of `NSStatusItem Visible Item-N`
+identified (spike step 1, read-only, 2026-12-09):** the system itself, at
+logout/login — the plist's mtime (Dec 9 13:48:09) falls inside M0's logout
+window (13:45→13:49 per the SPIKE-RESULTS timeline), and Bartender 7 is ruled
+out (zero log activity in the preceding day). So the `Item-N` slots are the
+system's own overflow/visibility bookkeeping, persisted across logouts. The
+domain is user-owned (`-rw-------`), i.e. writable — whether the system
+*reads* third-party items' visibility from it live is what step 2 probes.
 
-### Spike plan (ordered)
+### Spike plan (ordered) — status 2026-12-09
 
-1. Identify the writer of `NSStatusItem Visible Item-N` (fs_usage / log stream on
-   the plist) — read-only.
-2. Writability test of `NSStatusItem Visible` for third-party items (consent +
-   M0 observation protocol: screenshots + colprofile).
-3. Prototype mechanism 2 (public API) behind a capability flag in Gapbar —
-   testable on this machine, no private-API risk.
-4. Read the open-source assertion implementations (Stash, MenuBarHider) to
-   extract the MenuBarClientCore API shape; prototype in a scratch package
-   before committing anything to Gapbar.
+1. ~~Identify the writer of `NSStatusItem Visible Item-N`~~ — **done,
+   read-only**: written by the system at logout/login (Control Center
+   persisting overflow/visibility state); evidence in the corroboration note
+   above.
+2. **In progress**: writability probe — `NSStatusItem Visible Item-0` 0→1 and
+   `NSStatusItem VisibleCC WiFi` 1→0, then `killall -9 cfprefsd` +
+   `killall ControlCenter`; written 2026-12-09, awaiting the human's
+   observation (agent shells lack Screen Recording, so the human's eyes are
+   the observation channel — M0 protocol). Restores queued after the report.
+3. **In progress**: prototype built — `Sources/GapbarHideLab/` (standalone
+   executable: arrow + pusher, `shoveLength = narrowestDisplay/2 − 20`,
+   click toggle, `kill -USR1` toggle / `-USR2` diagnostics, `GAPBAR_FORCE_LEN`
+   override), gated by `HidingCapability` in GapbarCore (macOS 26+, arm64;
+   `assessmentMode` refuses on every OS until step 4's prototype lands).
+   Build + 22 tests green; awaiting on-device verification (user's eyes).
+4. **Done** (API extraction; the scratch assertion prototype is still to
+   build): shape extracted from Stash + MenuBarHider, below.
+
+### CleanMenuBar mechanics (step 3 reference, source read 2026-12-09)
+
+`atilac/CleanMenuBar` `StatusBarController.swift` (MIT) — the public-API
+overflow exploit, measured on macOS 27.0 (1512 pt display, cliff at 756 pt):
+
+- length 10000 — renders 5016 pt wide, yields its slot, moves no neighbour
+  (an over-long item is dropped WITHOUT pushing anything);
+- length 730 — not drawn anywhere, but icons to its left disappear (the
+  pusher sweet spot: just under the cliff);
+- length 500 — draws, icons to its left move into the system's native
+  overflow, but the item sprawls across the bar and the push is far weaker.
+
+Implementation points GapbarHideLab mirrors: pusher length =
+`narrowestDisplay/2 − 20`; arrow created first (items are created
+right-to-left) so it sits to the pusher's right and survives the drop;
+never `isVisible = false` on the pusher (an item outside the bar cannot
+push — hide its glyph instead, and the glyph MUST be cleared while inflated,
+because the button centres its image in the item's width); `restoreRemovedItems`
+at launch (⌘-drag removal is persisted via autosaveName); re-apply on
+`didChangeScreenParametersNotification` (the threshold moves with layout).
+Hover-to-expand uses a global `mouseMoved` monitor + 0.5 s dwell (no
+Accessibility permission needed); auto-collapse 5–60 s, skipped while the
+pointer is in the bar band; global hot key via Carbon `RegisterEventHotKey`
+(⌃⌥⌘C — no Accessibility permission, sandbox-safe). The "become frontmost to
+reclaim the menu width" activation-policy trick does NOT work on macOS 27
+(background apps cannot activate).
+
+### MenuBarClientCore assertion API shape (step 4, extracted 2026-12-09)
+
+From Stash (brentc22/stash) and MenuBarHider (happy666End/MenuBarHider):
+
+- Types: `MBAssessmentModeConfiguration` (the allow-list) +
+  `MBAssessmentModeAssertion` (holds a configuration), in
+  `MenuBarClientCore.framework` (on macOS 27 the code lives in the dyld
+  shared cache — no on-disk binary to link against).
+- Access: `dlopen` the framework at runtime + an Objective-C shim (Stash's
+  "MenuBarShim") — no link-time dependency, so the app still launches when
+  the framework is absent or renamed.
+- Lifecycle: create assertion → apply/replace configuration → `invalidate`
+  on quit (a stale assertion would keep the bar collapsed after the app
+  exits).
+- Allow-list: `allowedSystemItems` is a bitmask of system items (bits 0–63);
+  third-party items are allowed by bundle ID. Swapping the allow-list
+  collapses/expands the bar.
+- Permissions: none of Screen Recording / Accessibility / Full Disk Access
+  needed for the hiding itself (Stash and MenuBarHider use Accessibility
+  only for hover detection).
+- Known limits (both projects): per-app granularity only, no reordering, a
+  single global allow-list (two hiders fight), not MAS-shippable.
+  MenuBarHider extras: the MenuBarAgent allow-list covers system items +
+  bundle IDs; items without a bundle ID and apps outside /Applications are
+  ignored; hover-reapply every 0.5 s works around assertion drops; graceful
+  "Hiding unavailable on this macOS build" fallback.
 
 Per-display spacing is **not** feasible with the keys mechanism — do not promise it.
