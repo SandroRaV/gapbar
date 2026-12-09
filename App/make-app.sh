@@ -7,6 +7,7 @@ set -euo pipefail
 
 # Repo root derived from the script's location (works locally and on CI).
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO"   # swift build resolves the package from the working directory
 SCRATCH="${SCRATCH:-/tmp/gapbar-scratch}"
 APP="$REPO/App/build/Gapbar.app"
 
@@ -57,12 +58,15 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>NSHumanReadableCopyright</key>
     <string>MIT — Copyright (c) 2026 Sandro Bolliger</string>
     <!-- Sparkle: feed URL undecided (hosting is a user decision); automatic
-         checks off until the first signed release exists. SUPublicEDKey is
-         added after `generate_keys` (see issue #6). -->
+         checks off until the first signed release exists. SUPublicEDKey from
+         `generate_keys` 2026-12-09; the private half lives in the release
+         machine's keychain, never in this repo (issue #6). -->
     <key>SUFeedURL</key>
     <string>https://gapbar.ravana.me/appcast.xml</string>
     <key>SUEnableAutomaticChecks</key>
     <false/>
+    <key>SUPublicEDKey</key>
+    <string>ELAyqvKP4HW25QiLjSdR8KVnFZUeAlX/TBAv9GRQhTw=</string>
 </dict>
 </plist>
 PLIST
