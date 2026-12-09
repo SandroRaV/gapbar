@@ -1,6 +1,8 @@
 > Copied verbatim from `/tmp/gapbar-m0/SPIKE-NOTES.md` on 2026-12-09 (the live spike workspace
-> is ephemeral; the evidence shots and profiles referenced as `/tmp/gapbar-m0/shots/…` are
-> archived in this repo under `docs/shots/`). The checkpoint log below is the process record;
+> is ephemeral; the profiles referenced as `/tmp/gapbar-m0/shots/…` are archived in this repo
+> under `docs/shots/`. The menu bar screenshots themselves were later removed from the repo for
+> privacy — they show the maintainer's running apps; the pixel-run profiles are the quantitative
+> evidence, and shot filenames below remain as the record of what was captured). The checkpoint log below is the process record;
 > the "Findings / verdict" section at the bottom is the result. Open GitLab issues track the
 > remaining probes.
 

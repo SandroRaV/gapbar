@@ -1,9 +1,9 @@
-# Gapbar CI — self-hosted GitLab (git.example.com).
+# Gapbar CI — self-hosted GitLab instance.
 #
 # Runner situation (checked 2026-12-09): the project's only linked runner is
-# the instance shared runner "REDACTED" (id 10) — a shell executor on
-# Sandro's Mac, currently offline/stale with NO tags, so jobs carry no `tags:`
-# and will queue until that machine is back up. It needs Xcode's toolchain
+# the instance's shared shell-executor runner on the maintainer's Mac,
+# currently offline/stale with NO tags, so jobs carry no `tags:` and will
+# queue until that machine is back up. It needs Xcode's toolchain
 # (swift build/test) on the host — shell executor, no image:.
 #
 # The release job is deliberately build-only: signing + notarization need the
