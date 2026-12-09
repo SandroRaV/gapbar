@@ -11,6 +11,12 @@ public struct HidingSettings: Equatable, Sendable {
     /// Expand on hover near the arrow item (global mouse monitor, no
     /// Accessibility permission needed).
     public var hoverToExpand: Bool
+    /// Whether the bar was collapsed the last time hiding was active.
+    /// `HidingController.start()` restores it — the pusher only exists while
+    /// Gapbar runs, so this is Gapbar's entire memory of "which icons are
+    /// hidden": with launch at login on, a reboot comes back the way the
+    /// user left the bar.
+    public var collapsed: Bool
 
     public static let defaultAutoCollapseDelay: TimeInterval = 10
     public static let autoCollapseDelayRange: ClosedRange<TimeInterval> = 5...60
@@ -19,18 +25,21 @@ public struct HidingSettings: Equatable, Sendable {
     /// persisted value must not produce an unusable setting.
     public init(enabled: Bool = false,
                 autoCollapseDelay: TimeInterval = HidingSettings.defaultAutoCollapseDelay,
-                hoverToExpand: Bool = true) {
+                hoverToExpand: Bool = true,
+                collapsed: Bool = false) {
         self.enabled = enabled
         self.autoCollapseDelay = min(max(autoCollapseDelay,
                                          HidingSettings.autoCollapseDelayRange.lowerBound),
                                      HidingSettings.autoCollapseDelayRange.upperBound)
         self.hoverToExpand = hoverToExpand
+        self.collapsed = collapsed
     }
 
     private enum Key {
         static let enabled = "GapbarHidingEnabled"
         static let delay = "GapbarHidingAutoCollapseDelay"
         static let hover = "GapbarHidingHoverToExpand"
+        static let collapsed = "GapbarHidingCollapsed"
     }
 
     public static func load(from defaults: UserDefaults = .standard) -> HidingSettings {
@@ -42,7 +51,8 @@ public struct HidingSettings: Equatable, Sendable {
             autoCollapseDelay: storedDelay == 0 ? defaultAutoCollapseDelay : storedDelay,
             hoverToExpand: defaults.object(forKey: Key.hover) == nil
                 ? true
-                : defaults.bool(forKey: Key.hover)
+                : defaults.bool(forKey: Key.hover),
+            collapsed: defaults.bool(forKey: Key.collapsed)
         )
     }
 
@@ -50,5 +60,6 @@ public struct HidingSettings: Equatable, Sendable {
         defaults.set(enabled, forKey: Key.enabled)
         defaults.set(autoCollapseDelay, forKey: Key.delay)
         defaults.set(hoverToExpand, forKey: Key.hover)
+        defaults.set(collapsed, forKey: Key.collapsed)
     }
 }

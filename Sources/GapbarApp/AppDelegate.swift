@@ -25,10 +25,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let desiredStore = UserDefaultsDesiredStore()
     lazy var coordinator = ApplyCoordinator(backend: backend, desiredStore: desiredStore)
 
-    /// Overflow-pusher menu bar hiding (M3/v2). Off by default; the settings
-    /// UI and the ⌃⌥⌘C hot key drive it. Gated by HidingCapability.
-    let hiding = HidingController(capability: HidingCapability.capability(for: .overflowPusher))
-
     // MARK: - Launch
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -40,6 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // if the bundle predates the brand assets.
             if let glyph = NSImage(named: "menubar") {
                 glyph.isTemplate = true
+                // The asset's natural size is 36×18 pt — too wide for a menu
+                // bar this app exists to declutter. Render at 28×14 pt; the
+                // @2x pixels keep it crisp at the smaller size.
+                glyph.size = NSSize(width: 28, height: 14)
                 button.image = glyph
             } else {
                 button.image = NSImage(systemSymbolName: "arrow.left.and.right", accessibilityDescription: "Gapbar")
@@ -49,8 +49,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = item
         rebuildMenu()
         startDriftPolling()
-        // No-op unless the OS supports it AND the user enabled hiding.
-        hiding.start()
 
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
@@ -118,13 +116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(makeItem("Quit Gapbar", #selector(quit)))
         statusItem?.menu = menu
-
-        // Title shows the spacing in force: desired if applied, else the
-        // rendered value (absent keys render as Apple's default 16, M0).
-        if let button = statusItem?.button {
-            let rendered = (try? backend.read())?.effectiveSpacing ?? SpacingValues.appleDefaultSpacing
-            button.title = " \(desired?.spacing ?? rendered) pt"
-        }
+        // No title next to the glyph on purpose: the bar is meant to be
+        // decluttered, and a running "N pt" readout only adds noise. The
+        // desired values live in the menu header instead.
     }
 
     private func makeItem(_ title: String, _ selector: Selector) -> NSMenuItem {
@@ -183,12 +177,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindow == nil {
             let model = SettingsModel(
                 backend: backend, desiredStore: desiredStore, coordinator: coordinator,
-                hiding: hiding,
                 checkForUpdates: { [weak self] in self?.updaterController.checkForUpdates(nil) }
             )
             let hosting = NSHostingView(rootView: SettingsView(model: model))
+            // 540 pt shows the whole form — including the confirmation line
+            // that appears after Apply (content measures ~480 pt plain, ~527 pt
+            // with the message) — without scrolling. The ScrollView inside the
+            // view stays as a safety net for rare taller states (e.g. the
+            // "changed externally" warning plus a message at once).
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 480, height: 600),
+                contentRect: NSRect(x: 0, y: 0, width: 480, height: 540),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
                 defer: false

@@ -37,32 +37,34 @@ final class SettingsModel {
     private let desiredStore: any DesiredStore
     private let coordinator: ApplyCoordinator
     private let restarter: ProcessRestarter
-    let hiding: HidingController
     let checkForUpdates: () -> Void
 
-    // MARK: Menu bar hiding (overflow pusher, M3/v2)
+    // MARK: - Launch at login (SMAppService)
 
-    var hidingEnabled: Bool {
-        didSet { hiding.setEnabled(hidingEnabled) }
+    /// Mirrors `LaunchAtLogin.isEnabled`. The Toggle writes through
+    /// `setLaunchAtLogin(_:)`, which re-reads the truth from SMAppService —
+    /// a failed registration never leaves the switch lying about itself.
+    var launchAtLogin: Bool
+    var launchAtLoginError: String?
+
+    func setLaunchAtLogin(_ on: Bool) {
+        do {
+            try LaunchAtLogin.setEnabled(on)
+            launchAtLoginError = nil
+        } catch {
+            launchAtLoginError =
+                "Launch at login could not be changed: \(error.localizedDescription)"
+        }
+        launchAtLogin = LaunchAtLogin.isEnabled
     }
-    var hoverToExpand: Bool {
-        didSet { hiding.settings.hoverToExpand = hoverToExpand }
-    }
-    var autoCollapseDelay: TimeInterval {
-        didSet { hiding.settings.autoCollapseDelay = autoCollapseDelay }
-    }
-    var hidingSupported: Bool { hiding.capability.supported }
-    var hidingNote: String? { hiding.capability.note }
 
     init(backend: any SpacingBackend, desiredStore: any DesiredStore, coordinator: ApplyCoordinator,
-         hiding: HidingController,
          restarter: ProcessRestarter = ProcessRestarter(),
          checkForUpdates: @escaping () -> Void) {
         self.backend = backend
         self.desiredStore = desiredStore
         self.coordinator = coordinator
         self.restarter = restarter
-        self.hiding = hiding
         self.checkForUpdates = checkForUpdates
 
         let desired = desiredStore.load()
@@ -71,9 +73,7 @@ final class SettingsModel {
         self.capability = backend.capability
         self.drift = DriftDetector(backend: backend, desiredStore: desiredStore).check()
         self.snapshot = try? backend.read()
-        self.hidingEnabled = hiding.settings.enabled
-        self.hoverToExpand = hiding.settings.hoverToExpand
-        self.autoCollapseDelay = hiding.settings.autoCollapseDelay
+        self.launchAtLogin = LaunchAtLogin.isEnabled
     }
 
     var desired: SpacingValues? { desiredStore.load() }
@@ -221,7 +221,22 @@ struct SettingsView: View {
                     }
                 }
 
-                hidingSection
+                GroupBox("Startup") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle("Launch at login", isOn: Binding(
+                            get: { model.launchAtLogin },
+                            set: { model.setLaunchAtLogin($0) }
+                        ))
+                        if let error = model.launchAtLoginError {
+                            Text(error)
+                                .font(.footnote)
+                                .foregroundStyle(.orange)
+                        }
+                        Text("Gapbar starts automatically when you log in.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
 
                 driftSection
 
@@ -265,36 +280,6 @@ struct SettingsView: View {
                 Image(systemName: "sparkles")
             }
             .font(.callout)
-        }
-    }
-
-    @ViewBuilder
-    private var hidingSection: some View {
-        GroupBox("Menu bar hiding") {
-            VStack(alignment: .leading, spacing: 8) {
-                Toggle("Hide menu bar items (a small arrow stays visible)", isOn: $model.hidingEnabled)
-                    .disabled(!model.hidingSupported)
-                Toggle("Expand when the mouse rests near the arrow", isOn: $model.hoverToExpand)
-                    .disabled(!model.hidingSupported)
-                Picker("Collapse again after", selection: $model.autoCollapseDelay) {
-                    ForEach([TimeInterval(5), 10, 30, 60], id: \.self) { secs in
-                        Text(secs == 60 ? "1 minute" : "\(Int(secs)) seconds").tag(secs)
-                    }
-                }
-                .disabled(!model.hidingSupported)
-                Text("Toggle any time with ⌃⌥⌘C; right-click the arrow for a menu. Drag the arrow with ⌘ to position it.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                if model.hidingSupported {
-                    Text("Hiding moves the whole menu bar through undocumented overflow behaviour — it may change or stop working with a macOS update.")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                } else if let note = model.hidingNote {
-                    Text(note)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
         }
     }
 

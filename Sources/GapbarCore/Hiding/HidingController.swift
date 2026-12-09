@@ -8,7 +8,9 @@ import Carbon
 /// is inflated to just under the width at which macOS drops a status item —
 /// half the narrowest display width, minus a margin: the system then draws it
 /// nowhere, but everything to its left disappears with it. Expanded, the
-/// pusher deflates back to a small visible handle and the bar is normal.
+/// pusher deflates back to nothing visible — it never carries a glyph (an
+/// inflated button would centre any image mid-bar, and a visible handle when
+/// deflated was bar noise) — and the arrow is the hiding UI's whole face.
 ///
 /// Ported from the on-device-verified GapbarHideLab spike (M3/v2 step 3) and
 /// adds what a product needs on top: hot key, hover-to-expand with dwell,
@@ -68,12 +70,12 @@ public final class HidingController: NSObject {
         // Created right-to-left: arrow first (rightmost), pusher second.
         arrowItem = bar.statusItem(withLength: NSStatusItem.variableLength)
         pusherItem = bar.statusItem(withLength: NSStatusItem.variableLength)
-        // Unique autosave names: ⌘-dragged positions persist, never colliding
-        // with other hiders' tables or GapbarHideLab's.
+        // The arrow keeps a unique autosave name so a ⌘-dragged position
+        // persists, never colliding with other hiders' tables or
+        // GapbarHideLab's. The pusher carries no glyph and cannot be grabbed,
+        // so it needs neither a name nor a saved position — the wall sits
+        // wherever item creation puts it, right next to the arrow.
         arrowItem?.autosaveName = "Gapbar.arrow"
-        pusherItem?.autosaveName = "Gapbar.pusher"
-        // ⌘-dragging an item off the bar is persisted by macOS via its
-        // autosave name; both items are Gapbar's whole UI, so bring them back.
         arrowItem?.isVisible = true
         pusherItem?.isVisible = true
 
@@ -81,7 +83,9 @@ public final class HidingController: NSObject {
         arrowItem?.button?.action = #selector(arrowClicked)
         arrowItem?.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
 
-        state = .expanded
+        // Restore how the user left the bar: the pusher only exists while the
+        // app runs, so this is the only sense in which hiding "remembers".
+        state = settings.collapsed ? .collapsed : .expanded
         applyState()
         installHoverMonitor()
         registerHotKey()
@@ -127,6 +131,10 @@ public final class HidingController: NSObject {
     private func setState(_ newState: State, scheduleAutoCollapse: Bool) {
         guard newState != state else { return }
         state = newState
+        // Persist every transition (the settings struct saves itself via the
+        // controller's didSet): whatever the bar looks like when the app is
+        // quit, crashed, or the machine reboots is what start() restores.
+        settings.collapsed = newState == .collapsed
         applyState()
         if scheduleAutoCollapse { scheduleAutoCollapseTimer() } else { cancelAutoCollapse() }
         print("[Gapbar.hiding] state=\(newState)")
@@ -137,14 +145,12 @@ public final class HidingController: NSObject {
         let collapsed = state == .collapsed
         // Never set pusherItem.isVisible = false: an item that is not in the
         // bar cannot push. Hiding the pusher means inflating it (the system
-        // drops it) — and its glyph MUST go while inflated, because a status
-        // item button centres its image in the item's width, so a 736 pt item
-        // would paint the handle mid-bar.
+        // drops it). The pusher's button never carries an image in either
+        // state: a status item button centres its image in the item's width,
+        // so an inflated 736 pt button would paint any glyph mid-bar — and a
+        // visible handle while deflated was just a stray "|" on the menu bar.
         pusherItem.length = collapsed ? shoveLength : NSStatusItem.variableLength
-        pusherItem.button?.image = collapsed ? nil : Self.handleImage()
-        arrowItem?.button?.image = Self.symbol(
-            collapsed ? "chevron.right" : "chevron.left",
-            collapsed ? "Expand hidden menu bar items" : "Collapse menu bar items")
+        arrowItem?.button?.image = Self.chevron(pointsRight: collapsed)
     }
 
     private func scheduleAutoCollapseTimer() {
@@ -253,22 +259,37 @@ public final class HidingController: NSObject {
 
     // MARK: - Glyphs
 
-    /// A missing SF Symbol yields a nil image, which leaves a zero-width,
-    /// invisible status item the user can neither find nor drag — so always
-    /// fall back to a glyph we draw ourselves.
-    private static func symbol(_ name: String, _ description: String) -> NSImage {
-        NSImage(systemSymbolName: name, accessibilityDescription: description) ?? handleImage()
+    /// The arrow's glyph: the SF Symbol when the system provides it, else a
+    /// hand-drawn chevron. A nil image would leave the item zero-width —
+    /// invisible, un-clickable, and impossible to find — so there is always
+    /// a fallback. (The old fallback was the pusher's thin-bar handle; that
+    /// glyph is gone from the bar entirely, so nothing may fall back to it.)
+    private static func chevron(pointsRight: Bool) -> NSImage {
+        let name = pointsRight ? "chevron.right" : "chevron.left"
+        let description = pointsRight
+            ? "Expand hidden menu bar items"
+            : "Collapse menu bar items"
+        if let image = NSImage(systemSymbolName: name, accessibilityDescription: description) {
+            return image
+        }
+        return drawnChevron(pointsRight: pointsRight)
     }
 
-    /// The pusher's drag handle: a thin vertical bar. It has to stay visible
-    /// while the pusher is deflated, because an invisible status item cannot
-    /// be ⌘-dragged into position.
-    private static func handleImage() -> NSImage {
-        let image = NSImage(size: NSSize(width: 5, height: 13), flipped: false) { rect in
-            NSColor.black.setFill()
-            let x = rect.midX - 1
-            NSBezierPath(roundedRect: NSRect(x: x, y: rect.minY, width: 2, height: rect.height),
-                         xRadius: 1, yRadius: 1).fill()
+    /// A minimal "<" / ">" stroke, drawn rather than looked up, as the
+    /// always-present arrow fallback.
+    private static func drawnChevron(pointsRight: Bool) -> NSImage {
+        let image = NSImage(size: NSSize(width: 13, height: 13), flipped: false) { rect in
+            NSColor.black.setStroke()
+            let path = NSBezierPath()
+            path.lineWidth = 2
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            let tipX = pointsRight ? rect.maxX - 4 : rect.minX + 4
+            let baseX = pointsRight ? rect.minX + 4 : rect.maxX - 4
+            path.move(to: NSPoint(x: baseX, y: rect.maxY - 3))
+            path.line(to: NSPoint(x: tipX, y: rect.midY))
+            path.line(to: NSPoint(x: baseX, y: rect.minY + 3))
+            path.stroke()
             return true
         }
         image.isTemplate = true

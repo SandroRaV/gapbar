@@ -25,6 +25,7 @@ struct HidingSettingsTests {
         #expect(loaded.enabled == false)
         #expect(loaded.autoCollapseDelay == HidingSettings.defaultAutoCollapseDelay)
         #expect(loaded.hoverToExpand == true)
+        #expect(loaded.collapsed == false)
         defaults.removePersistentDomain(forName: suite)
     }
 
@@ -37,10 +38,12 @@ struct HidingSettingsTests {
         saved.enabled = true
         saved.autoCollapseDelay = 99
         saved.hoverToExpand = false
+        // The collapsed flag is what survives a restart: it must persist.
+        saved.collapsed = true
         saved.save(to: defaults)
         let loaded = HidingSettings.load(from: defaults)
         #expect(loaded == HidingSettings(enabled: true, autoCollapseDelay: 60,
-                                         hoverToExpand: false))
+                                         hoverToExpand: false, collapsed: true))
         defaults.removePersistentDomain(forName: suite)
     }
 }
