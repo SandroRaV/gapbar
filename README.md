@@ -21,7 +21,26 @@ Recording permissions are required** — the app only writes user-writable prefe
 | `docs/PLAN.md` | Snapshot of the approved implementation plan (milestones M0–M3) |
 | `docs/shots/` | Measurement evidence: menu bar screenshots (A–H), column profiles, dyld-cache forensics |
 | `tools/` | M0 measurement scripts: `gaptest.swift` (test status item), `colprofile.swift` (gap profiler), forensic helpers |
-| `Sources/`, `Tests/`, `App/` | *(M1, not yet created)* `GapbarCore` / `GapbarCLI` / `GapbarApp` per [docs/PLAN.md](docs/PLAN.md) |
+| `Sources/GapbarCore/` | All mechanism logic, no UI: value model, capability table, `defaults`-keys backend, apply/reconcile/relaunch (built + tested, M1) |
+| `Sources/GapbarCLI/` | `gapbar read / set / reset / doctor` — the diagnostics artifact for bug reports |
+| `Tests/GapbarCoreTests/` | Self-check executable (64 checks; `swift run GapbarCoreTests`) — migrates to XCTest once the Xcode license is agreed |
+| `App/` | *(M1 step 3, next)* Xcode app target: LSUIElement agent, NSStatusItem dropdown, SwiftUI settings |
+
+## Build and test
+
+```bash
+cd /path/to/gapbar
+
+# Build, run the self-check suite (exit code 0 = all checks pass), and
+# query the live system read-only. The scratch path keeps build artifacts
+# out of the Nextcloud-synced folder.
+swift build --scratch-path /tmp/gapbar-scratch
+swift run --scratch-path /tmp/gapbar-scratch GapbarCoreTests
+swift run --scratch-path /tmp/gapbar-scratch gapbar doctor
+```
+
+If `xcode-select -p` points at an Xcode whose license is not agreed yet,
+prefix each `swift` command with `DEVELOPER_DIR=/Library/Developer/CommandLineTools`.
 
 ## Reproducing the M0 measurements
 
