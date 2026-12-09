@@ -3,29 +3,31 @@
     <channel>
         <title>Gapbar</title>
         <item>
-            <title>0.1.1</title>
-            <pubDate>Wed, 09 Dec 2026 19:27:23 +0100</pubDate>
-            <sparkle:version>2</sparkle:version>
-            <sparkle:shortVersionString>0.1.1</sparkle:shortVersionString>
+            <title>0.1.2</title>
+            <pubDate>Wed, 09 Dec 2026 22:28:23 +0100</pubDate>
+            <sparkle:version>3</sparkle:version>
+            <sparkle:shortVersionString>0.1.2</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Branding, update ergonomics, and a feed fix.
+            <description sparkle:format="markdown"><![CDATA[A quieter menu bar, and launch at login.
 
-- Fixed: Sparkle's feed URL. The 0.1.0 bundle carried a placeholder
-  hostname (`gapbar.ravana.me`) that never resolved, so update checks on
-  0.1.0 could not reach the appcast. 0.1.1 points at the real feed
-  (GitHub mirror `appcast.xml`); the URL is baked into the bundle, so
-  0.1.0 installs cannot self-update — upgrade to 0.1.1 once (brew or
-  direct download) and all later updates arrive automatically.
-- Automatic update checks are now on (they were intentionally off while
-  no signed release existed).
-- New app icon: slate gradient squircle with two menu bar items and an
-  amber spacing arrow — generated from code (`tools/make-brand-assets.swift`).
-- New menu bar glyph: monochrome template image (macOS tints it for light
-  and dark menu bars), replacing the plain SF Symbol fallback.
-- Settings window gains a "Check for Updates…" button next to Apply, so
-  updates are one click away from the sliders.]]></description>
-            <enclosure url="https://github.com/SandroRaV/gapbar/releases/download/v0.1.1/Gapbar-0.1.1.zip" length="1429974" type="application/octet-stream" sparkle:edSignature="QHAG8XvulLMMJU2UOPlSDofgjhjQgTXhXRyxvdZhmXCZ+2Vjiy1+h9c8ZjtQYJeA807U3h1E5u6VuvchHFy8BA=="/>
+- **Launch at login** — new "Startup" section in Settings. Gapbar can now
+  start when you log in, using the modern SMAppService login-item API (no
+  helper bundle, no extra permissions). It's off by default; flip the
+  toggle and Gapbar appears under System Settings → General → Login Items,
+  where you can manage it too.
+- **Redesigned, smaller menu bar icon** — the glyph is now a smiley that
+  tells the product story: two menu bar items as eyes with the spacing
+  arrow sagging between them into a rounded smile. It also renders at
+  28×14 pt instead of the asset's full 36×18 pt — a lighter presence in the
+  bar this app exists to declutter. The app icon picked up the same smile.
+- **The "N pt" readout is gone** — the spacing number beside the icon added
+  noise to the bar, so it's removed. Your desired and live values still
+  show in the menu header and in Settings → Status.
+- **Settings window resized** (480×540, up from 480×460) so the whole form
+  — including the new Startup section and the confirmation line shown after
+  Apply — fits on screen without scrolling.]]></description>
+            <enclosure url="https://github.com/SandroRaV/gapbar/releases/download/v0.1.2/Gapbar-0.1.2.zip" length="1501252" type="application/octet-stream" sparkle:edSignature="3lVxMb2deh0VmPaPp7MXUd087laL4OTRLSdjO2cmaOp+VlckVGiht/l6cP8F6qaBbExKLsOU+vK7k8tojOXHDQ=="/>
         </item>
     </channel>
 </rss>
