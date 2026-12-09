@@ -28,7 +28,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Launch
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard crashLoopGuardPassed() else { return }
+        guard crashLoopGuardPassed() else {
+            NSApp.terminate(nil)
+            return
+        }
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
@@ -159,6 +162,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             presentError("Apply failed: \(error)")
         }
+        // Refresh drift state immediately so a stale warning doesn't linger.
+        pollDrift()
     }
 
     @objc private func resetToDefaults() {
@@ -171,6 +176,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             presentError("Reset failed: \(error)")
         }
+        // Refresh drift state immediately so a stale warning doesn't linger.
+        pollDrift()
     }
 
     @objc private func openSettings() {
@@ -256,29 +263,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Crash-loop guard (safeguard from the plan)
     //
-    // 3 launches within 60 s → auto-reset to Apple defaults + notify. The
-    // "without interaction" qualifier is approximated: any deliberate apply
-    // or reset clears the stamp memory, so a user actively using Gapbar never
-    // trips it (a dev relaunching 3× in a minute with no interaction does —
-    // acceptable for M1; refine with interaction tracking if it bites).
+    // 3 *crashes* within 60 s → reset spacing to Apple defaults, notify, and
+    // quit. "Crash" = a launch whose predecessor did not exit gracefully; a
+    // normal quit → reopen never trips it.
 
     private static let launchStampsKey = "gapbar.launchStamps"
+    private static let cleanExitKey = "gapbar.cleanExit"
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // Marks a graceful exit so the next launch isn't counted as a crash.
+        UserDefaults.standard.set(true, forKey: Self.cleanExitKey)
+    }
 
     private func crashLoopGuardPassed() -> Bool {
         let defaults = UserDefaults.standard
-        var stamps = (defaults.array(forKey: Self.launchStampsKey) as? [Double]) ?? []
         let now = Date().timeIntervalSince1970
-        stamps.append(now)
+
+        // Consume the "previous instance exited gracefully" flag set in
+        // applicationWillTerminate. A clean predecessor means this launch is
+        // user-initiated, not part of a crash loop.
+        let previousExitClean = defaults.bool(forKey: Self.cleanExitKey)
+        defaults.removeObject(forKey: Self.cleanExitKey)
+
+        var stamps = (defaults.array(forKey: Self.launchStampsKey) as? [Double]) ?? []
         stamps = stamps.filter { now - $0 < 60 }
+        if previousExitClean {
+            stamps = []           // no crash loop in progress
+        } else {
+            stamps.append(now)    // predecessor died uncleanly → crash candidate
+        }
         defaults.set(stamps, forKey: Self.launchStampsKey)
 
         guard stamps.count >= 3 else { return true }
 
+        // Safe mode: reset, forget the stamps (so the next launch is clean),
+        // and let the caller quit.
         try? backend.resetToDefaults()
         desiredStore.clear()
+        defaults.removeObject(forKey: Self.launchStampsKey)
         let alert = NSAlert()
-        alert.messageText = "Gapbar detected repeated quick launches"
-        alert.informativeText = "Spacing was reset to Apple defaults (safe mode). Open Gapbar to choose your spacing again."
+        alert.messageText = "Gapbar detected repeated crashes"
+        alert.informativeText = "Spacing was reset to Apple defaults (safe mode). Relaunch Gapbar to choose your spacing again."
         alert.runModal()
         return false
     }

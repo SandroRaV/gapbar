@@ -80,23 +80,40 @@ sign_one "$FW"
 sign_one "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
-# --- Zip for notarization ---------------------------------------------------
+# --- Zip for notarization (pre-staple) --------------------------------------
 # ditto preserves symlinks and xattrs; Finder's Archive Utility can drop them.
 rm -f "$ZIP"
 ditto -c -k --keepParent "$APP" "$ZIP"
-echo "zip: $ZIP"
+echo "zip (pre-notarization): $ZIP"
 
 if [ "$DRY_RUN" -eq 1 ]; then
     echo "== dry run complete. Real-mode steps skipped: =="
     echo "   xcrun notarytool submit \"$ZIP\" --keychain-profile $NOTARY_PROFILE --wait"
     echo "   xcrun stapler staple \"$APP\""
+    echo "   Re-zip after stapling"
     echo "   spctl -a -vvv -t exec \"$APP\""
     exit 0
 fi
 
-# --- Notarize, staple, assess ----------------------------------------------
+# --- Notarize, staple -------------------------------------------------------
 xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
 xcrun stapler staple "$APP"
+
+# --- Re-zip AFTER stapling --------------------------------------------------
+# The staple ticket must be inside the published zip. If we ship the pre-staple
+# zip, users only pass Gatekeeper online (Apple's servers must be reachable to
+# fetch the ticket); offline users hit a warning. Re-zip now, validate that the
+# ticket survived, then spctl.
+rm -f "$ZIP"
+ditto -c -k --keepParent "$APP" "$ZIP"
+echo "zip (stapled, for release): $ZIP"
+
+# Validate the ticket is in the zip.
+VERIFY_DIR="$(mktemp -d)"
+ditto -x -k "$ZIP" "$VERIFY_DIR"
+xcrun stapler validate "$VERIFY_DIR/Gapbar.app"
+rm -rf "$VERIFY_DIR"
+
 spctl -a -vvv -t exec "$APP"
 
 echo "signed + notarized + stapled: $APP"

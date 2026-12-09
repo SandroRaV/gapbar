@@ -17,6 +17,11 @@ public protocol DesiredStore: Sendable {
 /// `UserDefaults` is documented thread-safe but not marked `Sendable`;
 /// `@unchecked` is safe here.
 public struct UserDefaultsDesiredStore: DesiredStore, @unchecked Sendable {
+    /// The app's preference domain (matches CFBundleIdentifier in App/make-app.sh).
+    /// The CLI writes desired values here via `UserDefaults(suiteName:)` so the
+    /// app and CLI share one store; the bundled app's `.standard` is the same domain.
+    public static let appDomain = "ch.ravana.gapbar"
+
     private static let spacingKey = "gapbar.desiredSpacing"
     private static let paddingKey = "gapbar.desiredPadding"
 

@@ -56,11 +56,14 @@ public struct SpacingSnapshot: Equatable, Sendable {
         self.padding = padding
     }
 
-    /// The value a freshly launched client app would most likely read: global
-    /// preferred, currentHost as fallback. (M0 proved both domains are read;
-    /// precedence when both are set is untested and moot — Gapbar writes both.)
-    public var effectiveSpacing: Int? { Self.firstPresent(spacing[.global] ?? nil, spacing[.currentHost] ?? nil) }
-    public var effectivePadding: Int? { Self.firstPresent(padding[.global] ?? nil, padding[.currentHost] ?? nil) }
+    /// The value a freshly launched client app would most likely read: currentHost
+    /// preferred, global as fallback. (A throwaway-key test on macOS 27.2.1 showed
+    /// CFPreferences searches the ByHost/currentHost domain before the main
+    /// .GlobalPreferences.plist, so currentHost wins when both are set. Preferring
+    /// currentHost keeps drift detection honest when another tool writes only that
+    /// domain.)
+    public var effectiveSpacing: Int? { Self.firstPresent(spacing[.currentHost] ?? nil, spacing[.global] ?? nil) }
+    public var effectivePadding: Int? { Self.firstPresent(padding[.currentHost] ?? nil, padding[.global] ?? nil) }
 
     private static func firstPresent(_ a: Int?, _ b: Int?) -> Int? { a ?? b }
 }

@@ -18,14 +18,39 @@ TAG="${1:?usage: make-appcast.sh <tag e.g. v0.1.0>}"
 MIRROR="SandroRaV/gapbar"
 PREFIX="https://github.com/$MIRROR/releases/download/$TAG/"
 
-# Sparkle release tools (not in brew); fetched once per machine.
-TOOLS_DIR=/tmp/sparkle-tools-dl
-TOOLS="$TOOLS_DIR/bin/generate_appcast"
+# Sparkle release tools (not in brew). Cached in a user-private directory
+# (not world-writable /tmp) and verified against a pinned sha256 before use.
+SPARKLE_TOOLS_VERSION="2.10.1"
+SPARKLE_TOOLS_SHA="1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27"
+TOOLS_DIR="${HOME}/.cache/gapbar/sparkle-tools-${SPARKLE_TOOLS_VERSION}"
+TARBALL="${TOOLS_DIR}/Sparkle-${SPARKLE_TOOLS_VERSION}.tar.xz"
+TOOLS="${TOOLS_DIR}/bin/generate_appcast"
+
+sha256_of() { shasum -a 256 "$1" | awk '{print $1}'; }
+
 if [ ! -x "$TOOLS" ]; then
     mkdir -p "$TOOLS_DIR"
-    curl -fsSL -o "$TOOLS_DIR/Sparkle-2.10.1.tar.xz" \
-        https://github.com/sparkle-project/Sparkle/releases/download/2.10.1/Sparkle-2.10.1.tar.xz
-    tar -xf "$TOOLS_DIR/Sparkle-2.10.1.tar.xz" -C "$TOOLS_DIR"
+    if [ ! -f "$TARBALL" ]; then
+        echo "downloading Sparkle ${SPARKLE_TOOLS_VERSION} tools…"
+        curl -fsSL -o "${TARBALL}.part" \
+            "https://github.com/sparkle-project/Sparkle/releases/download/${SPARKLE_TOOLS_VERSION}/Sparkle-${SPARKLE_TOOLS_VERSION}.tar.xz"
+        actual="$(sha256_of "${TARBALL}.part")"
+        if [ "$actual" != "$SPARKLE_TOOLS_SHA" ]; then
+            echo "error: Sparkle tools tarball checksum mismatch" >&2
+            echo "  expected: $SPARKLE_TOOLS_SHA" >&2
+            echo "  actual:   $actual" >&2
+            rm -f "${TARBALL}.part"
+            exit 1
+        fi
+        mv "${TARBALL}.part" "$TARBALL"
+    else
+        actual="$(sha256_of "$TARBALL")"
+        if [ "$actual" != "$SPARKLE_TOOLS_SHA" ]; then
+            echo "error: cached Sparkle tarball checksum mismatch — delete $TARBALL and re-run" >&2
+            exit 1
+        fi
+    fi
+    tar -xf "$TARBALL" -C "$TOOLS_DIR"
 fi
 
 ZIP="$REPO/App/build/Gapbar-${TAG#v}.zip"

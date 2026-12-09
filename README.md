@@ -7,8 +7,9 @@ Gapbar adjusts the two hidden preference keys Apple itself uses for status-item 
 Recording permissions are required** — the app only writes user-writable preferences.
 
 - **License:** MIT (see [LICENSE](LICENSE))
-- **Status:** M0 feasibility spike **complete** (2026-12-09, macOS 27.2.1 build 26B131) —
-  the keys are alive on macOS 27; verdict and evidence in [docs/SPIKE-RESULTS.md](docs/SPIKE-RESULTS.md)
+- **Status:** v0.1.2 released (2026-12-09) — spacing + launch at login; hiding parked by
+  maintainer decision (use [Chest](https://github.com/boringbar/chest) for hiding); verdict and
+  evidence in [docs/SPIKE-RESULTS.md](docs/SPIKE-RESULTS.md)
 - **Process & handoff:** this project's GitLab issues document the working process,
   open probes, and gotchas so new sessions/contributors can pick up cold
 
@@ -41,13 +42,13 @@ Updates…). No permissions beyond writing two user preference keys.
 | `tools/` | M0 measurement scripts: `gaptest.swift` (test status item), `colprofile.swift` (gap profiler), forensic helpers; `probe-menu-bar-client-core.swift` (M3/v2 read-only framework introspection) |
 | `Sources/GapbarCore/` | All mechanism logic, no UI: value model, capability table, `defaults`-keys backend, apply/reconcile/relaunch (built + tested, M1) |
 | `Sources/GapbarCLI/` | `gapbar read / set / reset / doctor` — the diagnostics artifact for bug reports |
-| `Tests/GapbarCoreTests/` | swift-testing suite (25 tests / 9 suites; `swift test`) — value model, capability table, scratch-domain prefs round-trips, reconciliation state machine, apply + relaunch paths, hiding settings |
-| `Sources/GapbarApp/` | Menu bar agent: NSStatusItem dropdown + SwiftUI settings (incl. the hiding controls), drift polling, safe mode |
-| `Sources/GapbarCore/Hiding/` | Menu bar hiding (M3/v2): `HidingController` (overflow pusher, hot key, hover, auto-collapse) + `HidingSettings`, gated by `HidingCapability` (macOS 26+, arm64); off by default |
+| `Tests/GapbarCoreTests/` | swift-testing suite (26 tests / 9 suites; `swift test`) — value model, capability table, scratch-domain prefs round-trips, reconciliation state machine, apply + relaunch paths, hiding settings |
+| `Sources/GapbarApp/` | Menu bar agent: NSStatusItem dropdown + SwiftUI settings (spacing + startup), drift polling, safe mode |
+| `Sources/GapbarCore/Hiding/` | Menu bar hiding (M3/v2, parked): `HidingController` (overflow pusher, hot key, hover, auto-collapse) + `HidingSettings`, gated by `HidingCapability` (macOS 26+, arm64); off by default, not wired into the app UI |
 | `Sources/GapbarHideLab/` | M3/v2 spike: the overflow-pusher prototype the production controller was ported from — kept as the reproducible measurement harness, not bundled into Gapbar.app |
-| `App/make-app.sh` | Assembles `App/build/Gapbar.app` (Info.plist `LSUIElement`, Sparkle.framework embedded, ad-hoc signing) from the SPM-built executable |
-| `App/sign-notarize.sh` | Distribution signing: Sparkle nested code first (never `--deep`), then Developer ID sign + `notarytool` + staple; `--dry-run` exercises the order ad-hoc |
-| `.gitlab-ci.yml` | Build + test on every push; tag-gated release job (build-only until signing secrets exist) |
+| `App/make-app.sh` | Assembles `App/build/Gapbar.app` (Info.plist `LSUIElement`, Sparkle.framework embedded) and signs with Developer ID |
+| `App/sign-notarize.sh` | Distribution signing: Sparkle nested code first (never `--deep`), then Developer ID sign + `notarytool` + staple + re-zip with ticket; `--dry-run` exercises the order ad-hoc |
+| `.github/workflows/ci.yml` | Build + test on every push to the public GitHub mirror (macOS runners) |
 
 ## Build and test
 

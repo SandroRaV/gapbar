@@ -16,20 +16,29 @@ public struct ProcessRestarter: Sendable {
         case relaunched
         case notRunning
         case refusedSystemApp
+        /// The app refused or timed out on a graceful quit (e.g. unsaved-changes
+        /// dialog). Never SIGKILLed; the user must quit it, then relaunch.
+        case didNotQuit
         case failed(String)
     }
 
     /// Injectable so tests never touch real applications.
     public protocol AppSession: Sendable {
         func runningBundleIdentifiers() -> Set<String>
+        /// Bundle URL of the running instance, for a faithful relaunch.
+        /// `open -b` can resolve to a different copy; capturing the URL before
+        /// terminate ensures we restart the exact bundle the user was using.
+        func bundleURL(_ bundleIdentifier: String) -> URL?
         /// Asks the app to quit gracefully (SIGTERM semantics) and waits for it
         /// to leave the process table (up to 5 s — call from a background
         /// thread). Returns false if it never exited.
         @discardableResult
         func terminate(_ bundleIdentifier: String) -> Bool
-        /// Launches the app (fresh start). Returns false on failure.
+        /// Launches the app (fresh start). When `url` is non-nil (the bundle that
+        /// was running), that exact bundle is launched; otherwise falls back to
+        /// the bundle id. Returns false on failure.
         @discardableResult
-        func launch(_ bundleIdentifier: String) -> Bool
+        func launch(_ bundleIdentifier: String, at url: URL?) -> Bool
     }
 
     public let session: AppSession
@@ -66,8 +75,11 @@ public struct ProcessRestarter: Sendable {
     private func relaunchOne(_ bundleID: String) -> RelaunchOutcome {
         guard !Self.isSystemApp(bundleID) else { return .refusedSystemApp }
         guard session.runningBundleIdentifiers().contains(bundleID) else { return .notRunning }
-        guard session.terminate(bundleID) else { return .failed("did not quit gracefully") }
-        guard session.launch(bundleID) else { return .failed("relaunch failed") }
+        // Capture the running bundle's URL BEFORE quitting, so the relaunch starts
+        // the same copy (open -b can otherwise resolve to a different one).
+        let url = session.bundleURL(bundleID)
+        guard session.terminate(bundleID) else { return .didNotQuit }
+        guard session.launch(bundleID, at: url) else { return .failed("relaunch failed") }
         return .relaunched
     }
 }
@@ -77,7 +89,15 @@ public struct LiveAppSession: ProcessRestarter.AppSession {
     public init() {}
 
     public func runningBundleIdentifiers() -> Set<String> {
-        Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        // Skip background-only helpers (activationPolicy .prohibited): updaters,
+        // XPC hosts, launch agents. Menu bar apps are .accessory and stay listed.
+        Set(NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy != .prohibited }
+            .compactMap(\.bundleIdentifier))
+    }
+
+    public func bundleURL(_ bundleIdentifier: String) -> URL? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).first?.bundleURL
     }
 
     @discardableResult
@@ -97,10 +117,16 @@ public struct LiveAppSession: ProcessRestarter.AppSession {
     }
 
     @discardableResult
-    public func launch(_ bundleIdentifier: String) -> Bool {
+    public func launch(_ bundleIdentifier: String, at url: URL?) -> Bool {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        process.arguments = ["-b", bundleIdentifier]
+        if let url {
+            // Relaunch the exact bundle that was running.
+            process.arguments = [url.path]
+        } else {
+            // Fallback to bundle id (should not happen in normal flow).
+            process.arguments = ["-b", bundleIdentifier]
+        }
         do {
             try process.run()
         } catch {

@@ -32,12 +32,25 @@ MODE="${1:-worktree}"
 
 # Pattern literals live ONLY in this file and tools/hooks/pre-push (both
 # self-exempted), so the scanner never flags its own source.
+#
+# Sensitive literals (home infra names, second machine, sync folder) are
+# base64-encoded below so this public file never contains the strings the
+# scanner blocks—GitHub code search and casual greps won't surface them.
+# This is obfuscation against casual discovery, not cryptography: anyone can
+# decode base64. The alternative (a gitignored blocklist) would make the scanner
+# weaker on fresh clones; this keeps it self-contained.
+_b64d() { printf '%s' "$1" | base64 --decode 2>/dev/null || printf '%s' "$1" | base64 -D; }
+_HOST="$(_b64d 'Z2l0MDEucmF2YW5hLm1l')"          # home GitLab host
+_RUNNER="$(_b64d 'cnVubmVyMDE=')"                  # runner name prefix
+_MACHINE="$(_b64d 'ZWxlbmE=')"                     # second machine
+_SYNC="$(_b64d 'TmV4dGNsb3Vkcw==')"               # sync folder
+
 PATTERNS=(
   '-----BEGIN [A-Z ]*PRIVATE KEY-----'
   '(glpat-|ghp_|github_pat_|sk-|xox[baprs]-)[A-Za-z0-9_-]{12,}|AKIA[0-9A-Z]{16}'
-  'git01\.ravana\.me|runner01[.A-Za-z0-9-]*'
-  '(^|[^[:alnum:]_])elena([^[:alnum:]_]|$)'
-  'Nextclouds|/Users/[A-Za-z0-9_.-]+'
+  "${_HOST//./\\.}|${_RUNNER}[.A-Za-z0-9-]*"
+  "(^|[^[:alnum:]_])${_MACHINE}([^[:alnum:]_]|$)"
+  "${_SYNC}|/Users/[A-Za-z0-9_.-]+"
 )
 LABELS=(
   'private key material'
@@ -94,6 +107,15 @@ case "$MODE" in
   range|full)
     REV="${2:-}"
     [ -n "$REV" ] || { echo "usage: privacy-scan.sh $MODE <rev or range>" >&2; exit 2; }
+    # Scan commit messages (the patch pass below shows diffs, not messages).
+    while IFS= read -r line; do
+      check_line "commit message" "$line"
+    done < <(git log --format='%B' "$REV")
+    # Scan diffs. `git log -p` skips merge-commit diffs by default, but the
+    # merge's parents are in the range and scanned; only "evil merge" resolutions
+    # (where the merge commit itself introduces content) would be missed. Binary
+    # file content is not scanned (git reports "Binary files differ" only); the
+    # path guard below catches added images under docs/.
     while IFS= read -r line; do
       case "$line" in
         'diff --git a/'*) f="${line##* b/}" ;;

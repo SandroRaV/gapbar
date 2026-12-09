@@ -50,11 +50,16 @@ final class MockDesiredStore: DesiredStore, @unchecked Sendable {
 final class MockAppSession: ProcessRestarter.AppSession, @unchecked Sendable {
     var running: Set<String>
     var terminated: [String] = []
-    var launched: [String] = []
+    var launched: [(bundleID: String, url: URL?)] = []
+    var bundleURLs: [String: URL] = [:]
 
     init(running: Set<String>) { self.running = running }
 
     func runningBundleIdentifiers() -> Set<String> { running }
+
+    func bundleURL(_ bundleIdentifier: String) -> URL? {
+        bundleURLs[bundleIdentifier]
+    }
 
     @discardableResult
     func terminate(_ bundleIdentifier: String) -> Bool {
@@ -65,8 +70,8 @@ final class MockAppSession: ProcessRestarter.AppSession, @unchecked Sendable {
     }
 
     @discardableResult
-    func launch(_ bundleIdentifier: String) -> Bool {
-        launched.append(bundleIdentifier)
+    func launch(_ bundleIdentifier: String, at url: URL?) -> Bool {
+        launched.append((bundleID: bundleIdentifier, url: url))
         return true
     }
 }

@@ -169,6 +169,8 @@ final class SettingsModel {
                 problems.append("\(bundleID) quit in the meantime")
             case .refusedSystemApp:
                 problems.append("\(bundleID) is a system app (refused)")
+            case .didNotQuit:
+                problems.append("\(bundleID) did not quit (quit it, then relaunch)")
             case .failed(let reason):
                 problems.append("\(bundleID): \(reason)")
             }

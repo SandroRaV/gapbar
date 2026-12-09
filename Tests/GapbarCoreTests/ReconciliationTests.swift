@@ -60,6 +60,27 @@ struct DriftDetectorTests {
             return
         }
     }
+
+    @Test("currentHost wins when both domains are set (drift detection honesty)")
+    func currentHostPrecedence() {
+        // When another tool writes only currentHost, drift detection must see
+        // that value, not the stale global one. CFPreferences searches ByHost
+        // before the main .GlobalPreferences.plist, so currentHost wins.
+        let snapshot = SpacingSnapshot(
+            spacing: [.global: 16, .currentHost: 8],
+            padding: [.global: 16, .currentHost: 8]
+        )
+        #expect(snapshot.effectiveSpacing == 8)
+        #expect(snapshot.effectivePadding == 8)
+
+        // Reverse: if only global is set, it's used.
+        let snapshot2 = SpacingSnapshot(
+            spacing: [.global: 12, .currentHost: nil],
+            padding: [.global: 12, .currentHost: nil]
+        )
+        #expect(snapshot2.effectiveSpacing == 12)
+        #expect(snapshot2.effectivePadding == 12)
+    }
 }
 
 @Suite("UserDefaultsDesiredStore")
@@ -131,7 +152,8 @@ struct ProcessRestarterTests {
         #expect(outcomes["ch.ravana.other"] == .relaunched)
         #expect(outcomes["com.example.gone"] == .notRunning)
         #expect(session.terminated == ["ch.ravana.other"])
-        #expect(session.launched == ["ch.ravana.other"])
+        // launched is now [(bundleID: String, url: URL?)], so check the bundleID field.
+        #expect(session.launched.map(\.bundleID) == ["ch.ravana.other"])
         #expect(session.running.contains("com.apple.dock"))
     }
 }

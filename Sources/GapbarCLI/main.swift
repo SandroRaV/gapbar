@@ -17,7 +17,7 @@ func usage() -> Never {
 
     """
     print(text)
-    exit(0)
+    exit(2)
 }
 
 func die(_ message: String, _ code: Int32 = 1) -> Never {
@@ -75,6 +75,11 @@ case "set":
             print("wrote spacing=\(values.spacing) padding=\(values.padding) to \(capability.domainsToWrite.map(\.rawValue).joined(separator: " + ")) — verified by re-read")
             print("apply: relaunch the affected apps or log out to re-space running items.")
             print("note: restarting MenuBarAgent/ControlCenter/SystemUIServer does NOT re-space on macOS 27 (M0 verdict).")
+            // Keep the app's desired store in sync so it doesn't report drift after a
+            // CLI write (the app reads desired values from this domain).
+            if let appDefaults = UserDefaults(suiteName: UserDefaultsDesiredStore.appDomain) {
+                UserDefaultsDesiredStore(defaults: appDefaults).save(values)
+            }
         case .writtenUnverified(let reason):
             die("written but NOT verified: \(reason)")
         case .failed(let reason):
@@ -90,6 +95,11 @@ case "reset":
     }
     do {
         try backend.resetToDefaults()
+        // Clear the app's desired store too, so it doesn't report drift against
+        // the now-absent keys.
+        if let appDefaults = UserDefaults(suiteName: UserDefaultsDesiredStore.appDomain) {
+            UserDefaultsDesiredStore(defaults: appDefaults).clear()
+        }
         let snapshot = try backend.read()
         let allAbsent = PrefDomain.allCases.allSatisfy { (snapshot.spacing[$0] ?? nil) == nil && (snapshot.padding[$0] ?? nil) == nil }
         if allAbsent {
