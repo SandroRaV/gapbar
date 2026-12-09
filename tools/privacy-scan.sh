@@ -61,6 +61,10 @@ LABELS=(
 )
 IMAGE_RE='^docs/.*\.(png|jpe?g|tiff?|gif|webp|bmp)$'
 SELF_RE='^(tools/privacy-scan\.sh|tools/hooks/pre-push)$'
+# Commits whose messages legitimately quote the blocked patterns (e.g. this
+# scanner's own development history). Exempted from the message scan only —
+# their diffs are still scanned.
+MESSAGE_EXEMPT_COMMITS=(4eadeaa)
 
 findings=0
 report() {
@@ -108,9 +112,21 @@ case "$MODE" in
     REV="${2:-}"
     [ -n "$REV" ] || { echo "usage: privacy-scan.sh $MODE <rev or range>" >&2; exit 2; }
     # Scan commit messages (the patch pass below shows diffs, not messages).
-    while IFS= read -r line; do
+    # Skip the exempted commits (their messages quote the patterns by design).
+    # Build awk exclusion pattern from MESSAGE_EXEMPT_COMMITS.
+    if [ "${#MESSAGE_EXEMPT_COMMITS[@]}" -gt 0 ]; then
+      exempt_pat=$(IFS='|'; echo "${MESSAGE_EXEMPT_COMMITS[*]}")
+    else
+      exempt_pat="__never_match__"
+    fi
+    # Use git log with a format that lets awk skip entire commits.
+    git log --format='commit %H%n%B%n---END---' "$REV" | awk -v exempt="$exempt_pat" '
+      /^commit / { sha=substr($0, 8); skip=(sha ~ exempt); next }
+      /^---END---$/ { next }
+      !skip { print }
+    ' | while IFS= read -r line; do
       check_line "commit message" "$line"
-    done < <(git log --format='%B' "$REV")
+    done
     # Scan diffs. `git log -p` skips merge-commit diffs by default, but the
     # merge's parents are in the range and scanned; only "evil merge" resolutions
     # (where the merge commit itself introduces content) would be missed. Binary
