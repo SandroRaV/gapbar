@@ -3,9 +3,11 @@
 //   App/Resources/Gapbar.icns          — app icon (Dock / Sparkle / About)
 //   App/Resources/menubar.png (+@2x)   — template status-bar glyph
 //
-// Design: the product in one glyph — two menu bar "icons" with a
-// double-headed arrow in the gap between them (the spacing Gapbar adjusts).
-// App icon: slate gradient squircle, white items, amber arrow.
+// Design: the product in one glyph — two menu bar "icons" (the eyes) with
+// the double-headed arrow (the spacing Gapbar adjusts) sagging between them
+// into a rounded smile; the arrowheads still land on the items the arrow
+// connects. A smiley that is also the product story.
+// App icon: slate gradient squircle, white items, amber smile.
 // Menu bar: monochrome version (template image — macOS tints it for
 // light/dark menu bars).
 //
@@ -25,15 +27,16 @@ let slateBottom = NSColor(calibratedRed: 0.10, green: 0.12, blue: 0.15, alpha: 1
 let itemWhite = NSColor(calibratedWhite: 0.96, alpha: 1)
 let arrowAmber = NSColor(calibratedRed: 1.00, green: 0.62, blue: 0.04, alpha: 1)
 
-/// Draws the glyph: [item] ⇄ [item] centred in `box`.
+/// Draws the glyph: [item] ⌣ [item] centred in `box` — the two items sit
+/// above centre and the arrow between them sags into a rounded smile whose
+/// arrowheads still connect the items.
 /// `monochrome` renders everything in one colour for the template image.
 func drawGlyph(in box: NSRect, monochrome: Bool) {
     let itemColor = monochrome ? NSColor.black : itemWhite
     let arrowColor = monochrome ? NSColor.black : arrowAmber
 
-    let s = box.width * 0.20          // item side
-    let cy = box.midY
-    let itemY = cy - s / 2
+    let s = box.width * 0.20                    // item side ("eye")
+    let itemY = box.midY + box.height * 0.05    // items sit above centre
     let leftX = box.minX + box.width * 0.10
     let rightX = box.maxX - box.width * 0.10 - s
     let itemRadius = s * 0.28
@@ -46,22 +49,36 @@ func drawGlyph(in box: NSRect, monochrome: Bool) {
         path.fill()
     }
 
-    // Double-headed arrow in the gap.
-    let gapLeft = leftX + s + box.width * 0.045
-    let gapRight = rightX - box.width * 0.045
-    let thickness = box.width * 0.035
+    // The smile: the double-headed arrow sags between the items and rounds
+    // into a mouth, its ends still connecting them.
+    let p0 = NSPoint(x: leftX + s / 2, y: itemY)
+    let p2 = NSPoint(x: rightX + s / 2, y: itemY)
+    let control = NSPoint(x: (p0.x + p2.x) / 2, y: itemY - box.height * 0.45)
+    let smile = NSBezierPath()
+    smile.move(to: p0)
+    smile.curve(to: p2, controlPoint: control)
+    smile.lineWidth = box.width * 0.035
+    smile.lineCapStyle = .round
+    arrowColor.setStroke()
+    smile.stroke()
+
+    // Arrowheads at both ends, pointing into the items they connect; the
+    // wings trail back along the curve.
     let head = box.width * 0.075
-    let ay = cy
-    let shaft = NSBezierPath(rect: NSRect(x: gapLeft + head, y: ay - thickness / 2,
-                                          width: (gapRight - head) - (gapLeft + head), height: thickness))
-    arrowColor.setFill()
-    shaft.fill()
-    for (tipX, dir) in [(gapLeft, -1.0), (gapRight, 1.0)] {
+    for (tip, toward) in [(p0, control), (p2, control)] {
+        var dx = toward.x - tip.x
+        var dy = toward.y - tip.y
+        let len = max((dx * dx + dy * dy).squareRoot(), 0.0001)
+        dx /= len
+        dy /= len
+        let baseX = tip.x + dx * head
+        let baseY = tip.y + dy * head
         let headPath = NSBezierPath()
-        headPath.move(to: NSPoint(x: tipX, y: ay))
-        headPath.line(to: NSPoint(x: tipX - dir * head, y: ay + head * 0.8))
-        headPath.line(to: NSPoint(x: tipX - dir * head, y: ay - head * 0.8))
+        headPath.move(to: tip)
+        headPath.line(to: NSPoint(x: baseX - dy * head * 0.75, y: baseY + dx * head * 0.75))
+        headPath.line(to: NSPoint(x: baseX + dy * head * 0.75, y: baseY - dx * head * 0.75))
         headPath.close()
+        arrowColor.setFill()
         headPath.fill()
     }
 }
