@@ -3,26 +3,29 @@
     <channel>
         <title>Gapbar</title>
         <item>
-            <title>0.1.0</title>
-            <pubDate>Wed, 09 Dec 2026 18:50:42 +0100</pubDate>
-            <sparkle:version>1</sparkle:version>
-            <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
+            <title>0.1.1</title>
+            <pubDate>Wed, 09 Dec 2026 19:27:23 +0100</pubDate>
+            <sparkle:version>2</sparkle:version>
+            <sparkle:shortVersionString>0.1.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[First public release.
+            <description sparkle:format="markdown"><![CDATA[Branding, update ergonomics, and a feed fix.
 
-- Adjust the gaps between menu bar icons (`NSStatusItemSpacing` /
-  `NSStatusItemSelectionPadding`) from a menu bar agent and a SwiftUI
-  settings window; presets plus free sliders.
-- Drift detection: warns when the keys change behind your back (another
-  spacing tool, an OS update, manual `defaults` writes) and offers to
-  re-apply.
-- Safe mode: `Gapbar --reset` restores Apple defaults without UI.
-- No permissions required — Gapbar writes two user-writable preference
-  keys and nothing else.
-- Sparkle update checks are wired but automatic checks are off in this
-  release; use "Check for Updates…" in the Gapbar menu.]]></description>
-            <enclosure url="https://github.com/SandroRaV/gapbar/releases/download/v0.1.0/Gapbar-0.1.0.zip" length="1225217" type="application/octet-stream" sparkle:edSignature="qxkZrK8g0ijLG9HdrEXn3/coZBu8HutZYEvfQ3v+CQml2ET3MEHI5dhJLOsT9uT5J/ZnCskPIRCmXz6PKvhuDQ=="/>
+- Fixed: Sparkle's feed URL. The 0.1.0 bundle carried a placeholder
+  hostname (`gapbar.ravana.me`) that never resolved, so update checks on
+  0.1.0 could not reach the appcast. 0.1.1 points at the real feed
+  (GitHub mirror `appcast.xml`); the URL is baked into the bundle, so
+  0.1.0 installs cannot self-update — upgrade to 0.1.1 once (brew or
+  direct download) and all later updates arrive automatically.
+- Automatic update checks are now on (they were intentionally off while
+  no signed release existed).
+- New app icon: slate gradient squircle with two menu bar items and an
+  amber spacing arrow — generated from code (`tools/make-brand-assets.swift`).
+- New menu bar glyph: monochrome template image (macOS tints it for light
+  and dark menu bars), replacing the plain SF Symbol fallback.
+- Settings window gains a "Check for Updates…" button next to Apply, so
+  updates are one click away from the sliders.]]></description>
+            <enclosure url="https://github.com/SandroRaV/gapbar/releases/download/v0.1.1/Gapbar-0.1.1.zip" length="1429974" type="application/octet-stream" sparkle:edSignature="QHAG8XvulLMMJU2UOPlSDofgjhjQgTXhXRyxvdZhmXCZ+2Vjiy1+h9c8ZjtQYJeA807U3h1E5u6VuvchHFy8BA=="/>
         </item>
     </channel>
 </rss>
