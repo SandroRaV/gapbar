@@ -53,6 +53,24 @@ whose icons should move, or log out (M0 verdict — restarting MenuBarAgent /
 ControlCenter / SystemUIServer does not work). Safe mode:
 `Gapbar --reset` (or `GAPBAR_SAFE_MODE=1`) removes both keys without UI.
 
+## Releasing
+
+Release artifacts live on the GitHub mirror ([SandroRaV/gapbar](https://github.com/SandroRaV/gapbar));
+the Sparkle feed is `appcast.xml` on the mirror's main branch. On the release
+machine (Developer ID identity + notarytool profile `gapbar` in the keychain):
+
+```bash
+cd /path/to/gapbar
+bash App/make-app.sh          # bundle (embeds Sparkle + SUPublicEDKey)
+bash App/sign-notarize.sh     # Developer ID sign → notarize → staple → spctl
+gh release create v0.1.0 App/build/Gapbar-0.1.0.zip --repo SandroRaV/gapbar
+bash App/make-appcast.sh v0.1.0   # signs the appcast item, writes appcast.xml
+git add appcast.xml && git commit -m "appcast v0.1.0" && git push github main
+```
+
+Then bump `sha256` in `Casks/gapbar.rb` of the [homebrew-gapbar tap](https://github.com/SandroRaV/homebrew-gapbar).
+Users install with `brew tap SandroRaV/gapbar && brew install --cask gapbar`.
+
 ## Reproducing the M0 measurements
 
 The gap model verified on macOS 27.2.1: **rendered gap = 18 px + `NSStatusItemSpacing`**, 1:1.
