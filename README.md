@@ -69,6 +69,9 @@ git add appcast.xml && git commit -m "appcast v0.1.0" && git push github main
 ```
 
 Then bump `sha256` in `Casks/gapbar.rb` of the [homebrew-gapbar tap](https://github.com/SandroRaV/homebrew-gapbar).
+Run the privacy gate before pushing anything to the mirror
+(`bash /path/to/gapbar/tools/privacy-scan.sh worktree` —
+the pre-push hook enforces it automatically for github pushes).
 Users install with:
 
 ```bash
@@ -78,6 +81,31 @@ brew trust SandroRaV/gapbar    # Homebrew's tap-trust gate: third-party casks
                                # be trusted once before it loads
 brew install --cask gapbar
 ```
+
+## Privacy safeguards (public mirror)
+
+The mirror remote (`github`) is **public**; the home GitLab is private. A
+versioned `pre-push` hook (`tools/hooks/pre-push`) runs `tools/privacy-scan.sh`
+over every push to a github.com remote and **blocks** it when it finds:
+credential/token shapes, private key blocks, internal infra naming (home GitLab
+host, runner names), the second test machine's hostname, or new screenshot /
+binary files under `docs/` (menu bar captures show the maintainer's running
+apps). Activate once per clone:
+
+```bash
+bash /path/to/gapbar/tools/install-hooks.sh
+```
+
+Manual check at any time (also on the release checklist above):
+
+```bash
+bash /path/to/gapbar/tools/privacy-scan.sh worktree
+```
+
+Deliberate, logged override: `GAPBAR_PUSH_ALLOW_PRIVATE=1 git push github main`.
+The scanner and hook self-exempt (they carry the pattern literals); personal
+absolute paths are intentionally not blocked — rationale in the header of
+`tools/privacy-scan.sh`.
 
 ## Reproducing the M0 measurements
 
