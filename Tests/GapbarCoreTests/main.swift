@@ -106,6 +106,196 @@ func runChecks() {
         check(false, "scratch round-trip threw: \(error)")
     }
 
+    // MARK: - Mocks for reconciliation / apply / relaunch tests
+
+    final class MockSpacingBackend: SpacingBackend, @unchecked Sendable {
+        let capability: BackendCapability
+        var spacing: [PrefDomain: Int?]
+        var padding: [PrefDomain: Int?]
+        var writeCount = 0
+
+        init(
+            capability: BackendCapability,
+            spacing: [PrefDomain: Int?] = [:],
+            padding: [PrefDomain: Int?] = [:]
+        ) {
+            self.capability = capability
+            self.spacing = spacing
+            self.padding = padding
+        }
+
+        func read() throws -> SpacingSnapshot { SpacingSnapshot(spacing: spacing, padding: padding) }
+
+        func write(_ values: SpacingValues) throws -> ApplyResult {
+            writeCount += 1
+            for domain in capability.domainsToWrite {
+                spacing[domain] = values.spacing
+                padding[domain] = values.padding
+            }
+            return .appliedVerified
+        }
+
+        func resetToDefaults() throws {
+            for domain in capability.domainsToWrite {
+                spacing[domain] = nil
+                padding[domain] = nil
+            }
+        }
+    }
+
+    final class MockDesiredStore: DesiredStore, @unchecked Sendable {
+        var stored: SpacingValues?
+        func load() -> SpacingValues? { stored }
+        func save(_ values: SpacingValues) { stored = values }
+        func clear() { stored = nil }
+    }
+
+    final class MockAppSession: ProcessRestarter.AppSession, @unchecked Sendable {
+        var running: Set<String>
+        var terminated: [String] = []
+        var launched: [String] = []
+
+        init(running: Set<String>) { self.running = running }
+
+        func runningBundleIdentifiers() -> Set<String> { running }
+
+        @discardableResult
+        func terminate(_ bundleIdentifier: String) -> Bool {
+            guard running.contains(bundleIdentifier) else { return false }
+            terminated.append(bundleIdentifier)
+            running.remove(bundleIdentifier)
+            return true
+        }
+
+        @discardableResult
+        func launch(_ bundleIdentifier: String) -> Bool {
+            launched.append(bundleIdentifier)
+            return true
+        }
+    }
+
+    let supported27 = BackendSelector.capability(for: OSInfo(major: 27, minor: 2, patch: 1))
+    let unsupported = BackendCapability(supported: false, domainsToWrite: [], workingApplyMethods: [], needsRelaunchWorkaround: false)
+
+    // MARK: - DriftDetector (reconciliation state machine)
+
+    do {
+        // No desired values yet → first-run.
+        let backend = MockSpacingBackend(capability: supported27)
+        let store = MockDesiredStore()
+        let detector = DriftDetector(backend: backend, desiredStore: store)
+        checkEqual(detector.check(), DriftDetector.DriftStatus.notYetApplied, "drift: no desired → notYetApplied")
+
+        // Keys absent + desired 16/16 → in sync (absent renders as 16, M0).
+        store.save(.appleDefault)
+        checkEqual(detector.check(), DriftDetector.DriftStatus.inSync(desired: .appleDefault), "drift: absent keys + desired 16 = inSync")
+
+        // Keys 8/8 + desired 8/8 → in sync.
+        let tightBackend = MockSpacingBackend(
+            capability: supported27,
+            spacing: [.global: 8, .currentHost: 8],
+            padding: [.global: 8, .currentHost: 8]
+        )
+        let tightStore = MockDesiredStore()
+        tightStore.save(.compact)
+        let tightDetector = DriftDetector(backend: tightBackend, desiredStore: tightStore)
+        checkEqual(tightDetector.check(), DriftDetector.DriftStatus.inSync(desired: .compact), "drift: keys 8/8 + desired 8 = inSync")
+
+        // Keys 8/8 + desired 16/16 → externally changed (Bartender/manual defaults).
+        let defaultStore = MockDesiredStore()
+        defaultStore.save(.appleDefault)
+        let driftDetector = DriftDetector(backend: tightBackend, desiredStore: defaultStore)
+        if case .externallyChanged(let actual, let desired) = driftDetector.check() {
+            checkEqual(actual.effectiveSpacing ?? -1, 8, "drift: reports actual spacing")
+            checkEqual(desired, .appleDefault, "drift: reports desired")
+        } else {
+            check(false, "drift: 8/8 vs desired 16 must be externallyChanged")
+        }
+
+        // Desired 4/4 + keys absent → externally changed (absent renders 16 ≠ 4).
+        let absentBackend = MockSpacingBackend(capability: supported27)
+        let tightStore2 = MockDesiredStore()
+        tightStore2.save(.tight)
+        let drift2 = DriftDetector(backend: absentBackend, desiredStore: tightStore2)
+        if case .externallyChanged = drift2.check() {
+            check(true, "drift: desired 4/4 + absent keys = externallyChanged")
+        } else {
+            check(false, "drift: desired 4/4 + absent keys = externallyChanged")
+        }
+    }
+
+    // MARK: - UserDefaultsDesiredStore round-trip (scratch suite, never real keys)
+
+    do {
+        let suite = "ch.ravana.gapbar.tests.desired.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let store = UserDefaultsDesiredStore(defaults: defaults)
+        checkEqual(store.load(), nil, "desired store: empty suite → nil")
+        store.save(.compact)
+        checkEqual(store.load(), .compact, "desired store: round-trip 8/8")
+        store.save(SpacingValues(spacing: 30, padding: 20))
+        checkEqual(store.load(), SpacingValues(spacing: 30, padding: 20), "desired store: round-trip clamped extremes")
+        store.clear()
+        checkEqual(store.load(), nil, "desired store: clear → nil")
+    }
+
+    // MARK: - ApplyCoordinator
+
+    do {
+        // Happy path: verified write persists desired and reports guidance.
+        let backend = MockSpacingBackend(capability: supported27)
+        let store = MockDesiredStore()
+        let coordinator = ApplyCoordinator(backend: backend, desiredStore: store)
+        let report = try coordinator.apply(.compact)
+        checkEqual(report.result, ApplyResult.appliedVerified, "apply: verified on supported OS")
+        check(report.desiredStored, "apply: desired persisted after verified write")
+        checkEqual(store.load(), .compact, "apply: store holds applied values")
+        checkEqual(backend.writeCount, 1, "apply: wrote once")
+        checkEqual(report.snapshotAfter?.effectiveSpacing ?? -1, 8, "apply: snapshot reflects written keys")
+        check(!report.guidance.isEmpty, "apply: guidance non-empty")
+        check(report.guidance.contains { $0.contains("relaunch") }, "apply: guidance mentions relaunch")
+        // Drift check right after apply must be in sync.
+        let detector = DriftDetector(backend: backend, desiredStore: store)
+        checkEqual(detector.check(), DriftDetector.DriftStatus.inSync(desired: .compact), "apply: followed by drift check = inSync")
+
+        // Unsupported OS: refuse, write nothing, store nothing.
+        let badBackend = MockSpacingBackend(capability: unsupported)
+        let badStore = MockDesiredStore()
+        let badCoordinator = ApplyCoordinator(backend: badBackend, desiredStore: badStore)
+        let badReport = try badCoordinator.apply(.tight)
+        if case .failed = badReport.result {
+            check(true, "apply: unsupported OS refused")
+        } else {
+            check(false, "apply: unsupported OS must fail")
+        }
+        checkEqual(badBackend.writeCount, 0, "apply: unsupported OS wrote nothing")
+        checkEqual(badStore.load(), nil, "apply: unsupported OS stored no desired")
+    } catch {
+        check(false, "apply threw unexpectedly: \(error)")
+    }
+
+    // MARK: - ProcessRestarter (mock session — never touches real apps)
+
+    do {
+        let session = MockAppSession(running: ["com.apple.dock", "com.example.thirdparty", "ch.ravana.other"])
+        let restarter = ProcessRestarter(session: session)
+
+        let candidates = restarter.thirdPartyRunningBundleIdentifiers()
+        checkEqual(candidates, ["ch.ravana.other", "com.example.thirdparty"], "relaunch: candidate list excludes com.apple.* and sorts")
+
+        let outcomes = restarter.relaunch([
+            "com.apple.dock",
+            "ch.ravana.other",
+            "com.example.gone",
+        ])
+        checkEqual(outcomes["com.apple.dock"], ProcessRestarter.RelaunchOutcome.refusedSystemApp, "relaunch: system app refused")
+        checkEqual(outcomes["ch.ravana.other"], ProcessRestarter.RelaunchOutcome.relaunched, "relaunch: running third-party app relaunched")
+        checkEqual(outcomes["com.example.gone"], ProcessRestarter.RelaunchOutcome.notRunning, "relaunch: not-running app skipped")
+        checkEqual(session.terminated, ["ch.ravana.other"], "relaunch: only the picked app was terminated")
+        checkEqual(session.launched, ["ch.ravana.other"], "relaunch: only the picked app was launched")
+        check(session.running.contains("com.apple.dock"), "relaunch: system app still running")
+    }
+
     // MARK: - Result
 
     if failures.isEmpty {
