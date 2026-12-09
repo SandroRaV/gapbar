@@ -1,0 +1,39 @@
+# Gapbar CI — runs on the public GitHub mirror's macOS runners.
+#
+# The self-hosted GitLab instance has no macOS runner (and never will — see
+# .gitlab-ci.yml), and Gapbar cannot build on Linux anyway (AppKit / SwiftUI /
+# Sparkle), so compilation + the unit-test suite happen here. Signing,
+# notarization and releases stay on the maintainer's Mac (App/make-app.sh,
+# App/sign-notarize.sh, App/make-appcast.sh): they need the Developer ID
+# certificate and the notarytool / Sparkle EdDSA keychain items, which never
+# leave that machine.
+#
+# Runner: macos-latest is the macOS 26 image (Xcode 26+, arm64). The package
+# declares swift-tools 6.2 and platforms: [.macOS(.v26)], so the runner needs
+# the macOS 26 SDK — an older image (Xcode 15/16) cannot build it.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          swift --version
+          xcodebuild -version
+
+      - name: Build
+        run: swift build
+
+      - name: Test
+        run: swift test
