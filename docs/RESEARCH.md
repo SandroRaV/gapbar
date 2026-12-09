@@ -53,10 +53,49 @@ Historically the values are re-read at login; tools avoid the logout by restarti
 - Operational gotcha: after `defaults` writes, run `killall -9 cfprefsd` or freshly
   launched processes read stale cached values (observed twice during M0).
 
-## v2 (hiding) research leads — reserved, not built
+## v2 (hiding) research — macOS 27 mechanisms (researched 2026-12-09)
 
-- `com.apple.controlcenter` preference domain holds per-item keys
-  (`NSStatusItem Visible <Item>`, `NSStatusItem Preferred Position <Item>`, …) — writability untested.
-- macOS 26+ Control Center applets (third-party menu bar extensions) are Apple's apparent
-  direction for menu bar items; possible future public API.
-- Per-display spacing is **not** feasible with the keys mechanism — do not promise it.
+macOS 27 renders the whole menu bar as one unified window, so the per-item
+window manipulation that Bartender 6 / Ice / Dozer / Thaw relied on is dead.
+Three live mechanisms exist (tracked in the M3/v2 GitLab issue):
+
+1. **MenuBarClientCore assessment-mode assertion (private, de facto standard).**
+   `MBAssessmentModeAssertion` / `MBAssessmentModeConfiguration` hold an allow-list
+   of apps whose status items the system draws; swapping the assertion's allow-list
+   collapses/expands the bar. Needs no Screen Recording, Accessibility, or Full
+   Disk Access permission. Open-source implementations: Stash (brentc22/stash),
+   MenuBarHider (happy666End/MenuBarHider), Pelmet (resolves the framework at
+   runtime), Fire (tr1k25/Fire). Consistent with M0's log observation of
+   `VisibilityRestrictionServer` activity while Bartender 7 ran. Risk: private
+   API — can break on any OS update.
+2. **Overflow exploit (public API only).** macOS 27 drops status items that exceed
+   half the display width, together with everything to their left. CleanMenuBar
+   (atilac/CleanMenuBar) inflates a "pusher" item to just under that threshold,
+   lets it vanish, and keeps a visible toggle ("arrow") to its right. No private
+   APIs, no permissions; macOS 26+, arm64 only. Limits: push capped at the
+   narrowest attached display's half-width; hides only items left of the pusher.
+3. **Apple's public direction: ExtensionKit Control Center applets** (macOS 26
+   Tahoe). Public API, but it is a surface for *new* controls inside Control
+   Center — not a way to hide existing menu bar items. Watch for convergence.
+
+Local corroboration (2026-12-09): the `com.apple.controlcenter` domain holds
+per-item keys (`NSStatusItem Visible <Item>`, `NSStatusItem VisibleCC <name>`,
+`NSStatusItem Preferred Position <name>`); the Bartender 7 binary references
+`com.apple.controlcenter-*` module keys plus `__hasControlCenterAccess` and
+`GoldenGateControlCenterPendingWrites` — i.e. it goes through Control Center
+module access for system items. Who writes `NSStatusItem Visible Item-0..3 = 0`
+on the dev machine is unresolved (Bartender 7 was not running when observed).
+
+### Spike plan (ordered)
+
+1. Identify the writer of `NSStatusItem Visible Item-N` (fs_usage / log stream on
+   the plist) — read-only.
+2. Writability test of `NSStatusItem Visible` for third-party items (consent +
+   M0 observation protocol: screenshots + colprofile).
+3. Prototype mechanism 2 (public API) behind a capability flag in Gapbar —
+   testable on this machine, no private-API risk.
+4. Read the open-source assertion implementations (Stash, MenuBarHider) to
+   extract the MenuBarClientCore API shape; prototype in a scratch package
+   before committing anything to Gapbar.
+
+Per-display spacing is **not** feasible with the keys mechanism — do not promise it.
