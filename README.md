@@ -12,6 +12,24 @@ Recording permissions are required** — the app only writes user-writable prefe
 - **Process & handoff:** this project's GitLab issues document the working process,
   open probes, and gotchas so new sessions/contributors can pick up cold
 
+## Installation
+
+Requires macOS 26 or later. Install with Homebrew from the tap:
+
+```bash
+brew tap SandroRaV/gapbar
+brew trust SandroRaV/gapbar    # Homebrew's tap-trust gate: third-party casks
+                               # execute Ruby at install time, so the tap must
+                               # be trusted once before it loads
+brew install --cask gapbar
+```
+
+Or download `Gapbar-<version>.zip` from the
+[releases page](https://github.com/SandroRaV/gapbar/releases) of the mirror and
+move `Gapbar.app` to `/Applications`. The app is notarized by Developer ID;
+from v0.1.1 onwards it updates itself through Sparkle (Settings → Check for
+Updates…). No permissions beyond writing two user preference keys.
+
 ## Repository layout
 
 | Path | Contents |
@@ -73,15 +91,8 @@ Then bump `sha256` in `Casks/gapbar.rb` of the [homebrew-gapbar tap](https://git
 Run the privacy gate before pushing anything to the mirror
 (`bash /path/to/gapbar/tools/privacy-scan.sh worktree` —
 the pre-push hook enforces it automatically for github pushes).
-Users install with:
-
-```bash
-brew tap SandroRaV/gapbar
-brew trust SandroRaV/gapbar    # Homebrew's tap-trust gate: third-party casks
-                               # execute Ruby at install time, so the tap must
-                               # be trusted once before it loads
-brew install --cask gapbar
-```
+User-facing install instructions live in the **Installation** section at the
+top of this README — keep the two in sync.
 
 ## Privacy safeguards (public mirror)
 
