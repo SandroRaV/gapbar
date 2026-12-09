@@ -1,0 +1,17 @@
+# Swift / SPM
+.build/
+Package.resolved
+
+# Xcode
+DerivedData/
+build/
+*.xcresult/
+*.xcarchive/
+*.dSYM.zip
+xcuserdata/
+
+# macOS
+.DS_Store
+
+# Working logs (regenerate per docs/SPIKE-RESULTS.md)
+*.log
