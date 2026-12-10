@@ -13,7 +13,8 @@ func usage() -> Never {
       gapbar read                print current key values per domain
       gapbar set N [--padding M] write spacing (and padding) to every capability domain, verify
       gapbar reset               remove both keys from every domain (back to Apple defaults)
-      gapbar doctor              OS, domains, key values, capability verdict, Bartender check
+      gapbar doctor              debug report: OS, capability, keys, desired vs drift,
+                                 displays, Bartender check, recent Gapbar log lines
 
     """
     print(text)
@@ -32,16 +33,7 @@ let os = OSInfo.current()
 let capability = backend.capability
 
 func printSnapshot(_ snapshot: SpacingSnapshot) {
-    for domain in PrefDomain.allCases {
-        let spacing = snapshot.spacing[domain] ?? nil
-        let padding = snapshot.padding[domain] ?? nil
-        let s = spacing.map(String.init) ?? "absent"
-        let p = padding.map(String.init) ?? "absent"
-        print("  \(domain.rawValue.padding(toLength: 11, withPad: " ", startingAt: 0)) spacing=\(s) padding=\(p)")
-    }
-    let effS = snapshot.effectiveSpacing.map(String.init) ?? "absent (renders 16)"
-    let effP = snapshot.effectivePadding.map(String.init) ?? "absent (renders 16)"
-    print("  effective   spacing=\(effS) padding=\(effP)")
+    DebugReporter.snapshotLines(snapshot).forEach { print($0) }
 }
 
 switch command {
@@ -113,23 +105,15 @@ case "reset":
     }
 
 case "doctor":
-    print("gapbar doctor — macOS \(os.shortString)")
-    print("capability: supported=\(capability.supported)")
-    print("  domainsToWrite: \(capability.domainsToWrite.map(\.rawValue).joined(separator: ", "))")
-    print("  workingApplyMethods: \(capability.workingApplyMethods.map(\.rawValue).joined(separator: ", "))")
-    print("  needsRelaunchWorkaround: \(capability.needsRelaunchWorkaround)")
-    if let note = capability.note { print("  note: \(note)") }
-    do {
-        print("keys:")
-        printSnapshot(try backend.read())
-    } catch {
-        print("keys: read failed: \(error)")
-    }
-    let bartenderRunning = NSWorkspace.shared.runningApplications.contains {
-        $0.bundleIdentifier == "com.surteesstudios.Bartender"
-    }
-    print("Bartender 7 running: \(bartenderRunning ? "YES — same keys, run one tool not both" : "no")")
-    print("reminder: after manual `defaults` writes, `killall -9 cfprefsd` or fresh processes read stale values")
+    // Same artifact as the app's "Copy Debug Info" menu item (DebugReporter),
+    // so reports from either entry point are comparable. Desired values come
+    // from the app's suite domain — the store the app and `gapbar set` share.
+    let appDefaults = UserDefaults(suiteName: UserDefaultsDesiredStore.appDomain)
+    let reporter = DebugReporter(
+        backend: backend,
+        desiredStore: UserDefaultsDesiredStore(defaults: appDefaults ?? .standard)
+    )
+    print(reporter.collect())
 
 default:
     usage()

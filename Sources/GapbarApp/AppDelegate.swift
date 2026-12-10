@@ -131,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(.separator())
             menu.addItem(makeItem("Settings…", #selector(openSettings)))
             menu.addItem(.separator())
+            menu.addItem(makeItem("Copy Debug Info", #selector(copyDebugInfo)))
             menu.addItem(makeItem("Check for Updates…", #selector(checkForUpdates)))
             menu.addItem(.separator())
             menu.addItem(makeItem("Quit Gapbar", #selector(quit)))
@@ -150,6 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(makeItem("Settings…", #selector(openSettings)))
         menu.addItem(makeItem("Reset to Apple Defaults", #selector(resetToDefaults)))
+        menu.addItem(makeItem("Copy Debug Info", #selector(copyDebugInfo)))
         menu.addItem(makeItem("Check for Updates…", #selector(checkForUpdates)))
         menu.addItem(.separator())
         menu.addItem(makeItem("Quit Gapbar", #selector(quit)))
@@ -248,6 +250,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    /// One-click bug-report artifact — same text as `gapbar doctor`
+    /// (DebugReporter). The `log show` fetch blocks for seconds, so it runs
+    /// off-main; collection itself touches NSScreen and must be on-main.
+    @objc private func copyDebugInfo() {
+        let reporter = DebugReporter(backend: backend, desiredStore: desiredStore)
+        Task.detached(priority: .userInitiated) {
+            let log = reporter.fetchRecentLog()
+            await MainActor.run {
+                let text = reporter.collect(recentLog: log)
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+                let lineCount = text.components(separatedBy: "\n").count
+                let alert = NSAlert()
+                alert.messageText = "Debug info copied to the clipboard"
+                alert.informativeText = "\(lineCount) lines — paste into your bug report or issue.\n\nIncludes: capability + keys, desired vs drift, display topology, Bartender check, and the last hour of Gapbar log lines."
+                alert.runModal()
+            }
+        }
     }
 
     @objc private func checkForUpdates() {
