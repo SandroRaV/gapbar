@@ -25,6 +25,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let desiredStore = UserDefaultsDesiredStore()
     lazy var coordinator = ApplyCoordinator(backend: backend, desiredStore: desiredStore)
 
+    /// Settings window model — hoisted so the status-menu "display layout
+    /// changed" hint can open the window *and* its relaunch sheet directly.
+    lazy var settingsModel = SettingsModel(
+        backend: backend, desiredStore: desiredStore, coordinator: coordinator,
+        checkForUpdates: { [weak self] in self?.updaterController.checkForUpdates(nil) }
+    )
+
     // MARK: - Launch
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -52,6 +59,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = item
         rebuildMenu()
         startDriftPolling()
+        startDisplayWatcher()
+
+        // Test hook for the display watcher: launch with
+        // `-gapbar.selfTestDisplayWatcher` to post the screen-parameters
+        // notification back to ourselves after 1 s. Exercises the full
+        // watcher path (observer → debounce → gate → menu hint) without a
+        // physical display change, which no test machine can fake.
+        // Display *sleep* does NOT post the notification — only real
+        // configuration changes (add/remove/arrange) do.
+        if CommandLine.arguments.contains("-gapbar.selfTestDisplayWatcher") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                NotificationCenter.default.post(
+                    name: NSApplication.didChangeScreenParametersNotification, object: nil
+                )
+            }
+        }
 
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
@@ -85,6 +108,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let warn = NSMenuItem(title: "⚠ Spacing changed externally — re-apply?", action: #selector(reapplyDesired), keyEquivalent: "")
             warn.target = self
             menu.addItem(warn)
+            menu.addItem(.separator())
+        }
+
+        // Display-topology hint (issue: icons overlap after unplugging an
+        // external display). Reconfiguration can re-create status items, which
+        // re-read the spacing keys at creation — items created before and
+        // after the change can end up with mixed gaps. The remedy is the
+        // verified one (M0 verdict): relaunch the affected apps.
+        if displayLayoutChanged {
+            let hint = NSMenuItem(title: "⚠ Display layout changed — relaunch affected apps?", action: #selector(openRelaunchPicker), keyEquivalent: "")
+            hint.target = self
+            menu.addItem(hint)
             menu.addItem(.separator())
         }
 
@@ -180,12 +215,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pollDrift()
     }
 
+    /// The menu hint's target: acknowledge the layout change, open Settings,
+    /// and jump straight into the relaunch sheet. Acknowledging clears the
+    /// hint — the user has been pointed at the remedy even if they cancel.
+    @objc private func openRelaunchPicker() {
+        displayLayoutChanged = false
+        rebuildMenu()
+        openSettings()
+        settingsModel.openRelaunchSheet()
+    }
+
     @objc private func openSettings() {
         if settingsWindow == nil {
-            let model = SettingsModel(
-                backend: backend, desiredStore: desiredStore, coordinator: coordinator,
-                checkForUpdates: { [weak self] in self?.updaterController.checkForUpdates(nil) }
-            )
+            let model = settingsModel
             let hosting = NSHostingView(rootView: SettingsView(model: model))
             // 540 pt shows the whole form — including the confirmation line
             // that appears after Apply (content measures ~480 pt plain, ~527 pt
@@ -258,6 +300,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func handleDrift(_ status: DriftDetector.DriftStatus) {
         guard status != lastDrift else { return }
         lastDrift = status
+        rebuildMenu()
+    }
+
+    // MARK: - Display topology watcher (issue: overlap after display unplug)
+    //
+    // Unplugging an external display reconfigures the menu bar; status items
+    // that get re-created re-read NSStatusItemSpacing/SelectionPadding at
+    // creation (M0 verdict), so items created before vs. after the change can
+    // render with mixed gaps. Two responses, both cheap and user-mediated:
+    //  1. an immediate drift check — if keys were clobbered during the
+    //     reconfiguration (hypothesis H2), surface it now instead of up to
+    //     30 s later;
+    //  2. a menu hint pointing at the relaunch picker (the verified remedy).
+    //
+    // `NSApplication.didChangeScreenParametersNotification` covers display
+    // add/remove/arrangement changes on the main thread — no C callback
+    // bookkeeping needed. It can also fire for sleep/resolution changes;
+    // that's harmless here (the drift check is idempotent and the hint is
+    // gated + debounced).
+
+    private var displayLayoutChanged = false
+    private var displayWatcherDebounce: Timer?
+
+    private func startDisplayWatcher() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(screenParametersChanged(_:)),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil
+        )
+    }
+
+    @objc private func screenParametersChanged(_ notification: Notification) {
+        NSLog("Gapbar: screen parameters changed — drift check + debounced display hint")
+        // Immediate drift check — off-main inside pollDrift already.
+        pollDrift()
+        // One reconfiguration fires several notifications; coalesce them.
+        displayWatcherDebounce?.invalidate()
+        displayWatcherDebounce = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.displayWatcherDebounce = nil
+                self?.noteDisplayLayoutChanged()
+            }
+        }
+    }
+
+    private func noteDisplayLayoutChanged() {
+        // Only surface the hint when Gapbar's values are actually in play:
+        // with nothing applied (or Apple defaults), re-created items read the
+        // same values as before, so there is no gapbar-side mixed-gap
+        // mechanism to point at. (A pure macOS reconfiguration bug — H3 —
+        // can still overlap icons, but that's not ours to diagnose.)
+        guard let desired, desired != SpacingValues.appleDefault else {
+            // Logged for remote diagnosis (issue: overlap after display
+            // unplug) — `log show --predicate 'process == "Gapbar"'`.
+            NSLog("Gapbar: display layout changed; hint suppressed (nothing applied or Apple defaults)")
+            return
+        }
+        guard !displayLayoutChanged else { return }
+        displayLayoutChanged = true
+        NSLog("Gapbar: display layout hint shown (desired \(desired.spacing)/\(desired.padding))")
         rebuildMenu()
     }
 
