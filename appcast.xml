@@ -3,31 +3,29 @@
     <channel>
         <title>Gapbar</title>
         <item>
-            <title>0.1.2</title>
-            <pubDate>Wed, 09 Dec 2026 23:20:15 +0100</pubDate>
-            <sparkle:version>3</sparkle:version>
-            <sparkle:shortVersionString>0.1.2</sparkle:shortVersionString>
+            <title>0.1.4</title>
+            <pubDate>Thu, 10 Dec 2026 22:24:46 +0100</pubDate>
+            <sparkle:version>4</sparkle:version>
+            <sparkle:shortVersionString>0.1.4</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[A quieter menu bar, and launch at login.
+            <description sparkle:format="markdown"><![CDATA[Display-aware menu bar, and one-click bug reports.
 
-- **Launch at login** — new "Startup" section in Settings. Gapbar can now
-  start when you log in, using the modern SMAppService login-item API (no
-  helper bundle, no extra permissions). It's off by default; flip the
-  toggle and Gapbar appears under System Settings → General → Login Items,
-  where you can manage it too.
-- **Redesigned, smaller menu bar icon** — the glyph is now a smiley that
-  tells the product story: two menu bar items as eyes with the spacing
-  arrow sagging between them into a rounded smile. It also renders at
-  28×14 pt instead of the asset's full 36×18 pt — a lighter presence in the
-  bar this app exists to declutter. The app icon picked up the same smile.
-- **The "N pt" readout is gone** — the spacing number beside the icon added
-  noise to the bar, so it's removed. Your desired and live values still
-  show in the menu header and in Settings → Status.
-- **Settings window resized** (480×540, up from 480×460) so the whole form
-  — including the new Startup section and the confirmation line shown after
-  Apply — fits on screen without scrolling.]]></description>
-            <enclosure url="https://github.com/SandroRaV/gapbar/releases/download/v0.1.2/Gapbar-0.1.2.zip" length="1503079" type="application/octet-stream" sparkle:edSignature="UiSZ5plhs1BxJvP/HcocMi+gkpzfAOUqjbaSK2crN8y6RFu9PIo1rH5pxZlCpv0vSHEG8D/+tilRp/PVYB9KCw=="/>
+- **Display layout change detection** — unplugging an external display can
+  leave menu bar icons overlapping or misaligned: icons that get re-created
+  during the reconfiguration re-read the spacing settings, so they render
+  differently from icons that were there before. Gapbar now watches for
+  display reconfigurations, re-checks the spacing keys immediately, and shows
+  a menu hint — "Display layout changed — relaunch affected apps?" — that
+  opens the relaunch picker, so re-spacing the affected icons is one click.
+  The hint only appears when Gapbar's own spacing is in play.
+- **Copy Debug Info** — a new menu item copies a complete diagnostic report
+  to the clipboard: OS and capability verdict, spacing keys per domain,
+  desired-vs-actual with the drift verdict, display topology, the Bartender
+  conflict check, and the last hour of Gapbar's own log lines.
+  `gapbar doctor` prints the exact same report, so reports from the menu and
+  from the terminal are comparable.]]></description>
+            <enclosure url="https://github.com/SandroRaV/gapbar/releases/download/v0.1.4/Gapbar-0.1.4.zip" length="1519352" type="application/octet-stream" sparkle:edSignature="Zb4cfGEDiWMPtQdtD9iFbUPChMk30Ow7CTaTEwabcjk7dP6nTT+R2/MZAXsgHtGtVK88JZY6LdcXGtSOrUVoBA=="/>
         </item>
     </channel>
 </rss>
